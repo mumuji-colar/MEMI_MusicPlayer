@@ -10,6 +10,7 @@ package com.mmc.merimusicplayer.ui.screen.nowplaying
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
@@ -195,25 +196,27 @@ internal fun NowPlayingCoverflow(
     }
     LaunchedEffect(currentIndex, songs.size) {
         if (currentIndex in songs.indices && pagerState.currentPage != currentIndex) {
-            // 外部切歌（迷你条、自动续播）直接复位，不留在浏览态
+            // 外部切歌（迷你条、自动续播）直接复位，不留在浏览态。
+            // 等这一帧画完再滚，避免和切歌那次布局挤在一起。
             browsing = false
-            // 滚动立刻开始。位移和模糊放在 graphicsLayer 里，滑动过程不再把每一页重组一遍。
-            pagerState.animateScrollToPage(currentIndex)
+            withFrameNanos { }
+            pagerState.animateScrollToPage(
+                page = currentIndex,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+            )
         }
     }
-    // 滑动后一段时间没有新的操作就自动复位：
-    // 每滑到新的一页 key 变化会重启计时，点击封面时 browsing 变 false 直接取消
-    LaunchedEffect(browsing, pagerState.currentPage) {
-        if (!browsing) return@LaunchedEffect
-        delay(BrowseIdleTimeoutMs)
-        browsing = false
-        // 缩回的同时把封面带回正在播放的那首。
-        // 必须用独立协程：animateScrollToPage 会改 currentPage（本 effect 的 key），
-        // 直接在这里 await 会被自己触发的重启取消掉，滚动会断在中途。
-        if (pagerState.currentPage != currentIndex) {
+    // 超时复位单独放在子组件里。若在这里读 currentPage，
+    // 滚动每过一页都会把整个 Coverflow 重组一次，动画中途就会顿。
+    CoverflowBrowseReset(
+        browsing = browsing,
+        pagerState = pagerState,
+        currentIndex = currentIndex,
+        onStopBrowsing = { browsing = false },
+        onReturnToCurrent = {
             scope.launch { pagerState.animateScrollToPage(currentIndex) }
         }
-    }
+    )
     // 浏览时整行上移，把底部让给歌名
     val rowShift by animateDpAsState(
         targetValue = if (browsing) 38.dp else 0.dp,
@@ -319,13 +322,36 @@ private fun Modifier.coverflowCardMotion(
     scaleX = scale
     scaleY = scale
     alpha = (1f - depth * 0.26f).coerceIn(0.4f, 1f)
-    // 模糊半径收到 7dp：9dp 时边缘那圈糊得有点重
-    val edgeBlur = ((depth - 0.85f) * 7f).coerceIn(0f, 7f)
+    // 滚动时关掉模糊。半径跟着每一帧变会让 RenderEffect 整层重画，这是切歌动画掉帧的来源。
+    // 停稳后两侧仍用 7dp：9dp 时边缘那圈糊得有点重。
+    val edgeBlur = if (pagerState.isScrollInProgress) {
+        0f
+    } else {
+        ((depth - 0.85f) * 7f).coerceIn(0f, 7f)
+    }
     val blurPx = edgeBlur.dp.toPx()
     renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
         BlurEffect(blurPx, blurPx, TileMode.Clamp)
     } else {
         null
+    }
+}
+
+@Composable
+private fun CoverflowBrowseReset(
+    browsing: Boolean,
+    pagerState: PagerState,
+    currentIndex: Int,
+    onStopBrowsing: () -> Unit,
+    onReturnToCurrent: () -> Unit
+) {
+    LaunchedEffect(browsing, pagerState.currentPage) {
+        if (!browsing) return@LaunchedEffect
+        delay(BrowseIdleTimeoutMs)
+        onStopBrowsing()
+        // 必须另开协程：animateScrollToPage 会改 currentPage（本 effect 的 key），
+        // 在这里直接等待会被自己触发的重启取消掉。
+        if (pagerState.currentPage != currentIndex) onReturnToCurrent()
     }
 }
 
