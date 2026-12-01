@@ -1810,7 +1810,10 @@ fun NowPlayingScreen(
                                         ) {
                                             if (embeddedLyricsVisible) {
                                                 NowPlayingEmbeddedLyricsContent(
-                                                    content = embeddedLyricContent,
+                                                    content = deferOnSongChange(
+                                                        currentSong?.stableKey(),
+                                                        embeddedLyricContent
+                                                    ),
                                                     style = embeddedLyricStyle,
                                                     playback = embeddedLyricPlayback,
                                                     actions = embeddedLyricActions,

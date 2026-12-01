@@ -7,9 +7,9 @@ package com.mmc.merimusicplayer.ui.screen.nowplaying
  * 只在平板竖屏生效，横屏仍走原来的左右分栏布局。
  */
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
@@ -26,6 +26,7 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -59,18 +61,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mmc.merimusicplayer.common.R as CoreCommonR
@@ -79,6 +85,7 @@ import com.mmc.merimusicplayer.data.model.SongItem
 import com.mmc.merimusicplayer.ui.haptic.HapticIconButton
 import com.mmc.merimusicplayer.ui.theme.MemiDesign
 import com.mmc.merimusicplayer.ui.util.rememberSongDisplayCoverUrl
+import com.mmc.merimusicplayer.util.media.fastScrollableImageRequest
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -108,7 +115,14 @@ internal fun NowPlayingVinylDisc(
             )
         )
     }
-    Box(modifier = modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
+        val coverPx = with(LocalDensity.current) { maxWidth.roundToPx().coerceAtLeast(1) }
+        val context = LocalContext.current
+        val coverModel = remember(context, coverUrl, coverPx) {
+            coverUrl?.let {
+                fastScrollableImageRequest(context, it, sizePx = coverPx, crossfade = false)
+            }
+        }
         Canvas(Modifier.fillMaxSize()) {
             val radius = size.minDimension / 2f
             drawCircle(Color(0xFF101014), radius = radius)
@@ -129,9 +143,9 @@ internal fun NowPlayingVinylDisc(
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center
         ) {
-            if (coverUrl != null) {
+            if (coverModel != null) {
                 AsyncImage(
-                    model = coverUrl,
+                    model = coverModel,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
@@ -155,12 +169,6 @@ internal fun NowPlayingVinylDisc(
  */
 /** 浏览态空转多久后自动复位（毫秒） */
 private const val BrowseIdleTimeoutMs = 4_000L
-
-/** 切歌时先等这么久，让封面/歌词/背景的重组落定，再启动横向滚动（毫秒） */
-private const val CoverflowSwitchDelayMs = 100L
-
-/** 切歌时 Coverflow 横向滑动的时长（毫秒），比手动滑动的 spring 更慢更稳 */
-private const val CoverflowSwitchDurationMs = 520
 
 @Composable
 internal fun NowPlayingCoverflow(
@@ -189,18 +197,8 @@ internal fun NowPlayingCoverflow(
         if (currentIndex in songs.indices && pagerState.currentPage != currentIndex) {
             // 外部切歌（迷你条、自动续播）直接复位，不留在浏览态
             browsing = false
-            // 切歌会让封面、歌词、背景色同时重组。直接启动横向滚动的话，
-            // 动画的第一帧和这波重组挤在同一帧里，表现就是顿一下。
-            // 先等重组落定，再用更慢的曲线滚过去：时长拉长后单帧的位移变小，
-            // 即使偶有掉帧也看不出顿感。
-            delay(CoverflowSwitchDelayMs)
-            pagerState.animateScrollToPage(
-                page = currentIndex,
-                animationSpec = tween(
-                    durationMillis = CoverflowSwitchDurationMs,
-                    easing = FastOutSlowInEasing
-                )
-            )
+            // 滚动立刻开始。位移和模糊放在 graphicsLayer 里，滑动过程不再把每一页重组一遍。
+            pagerState.animateScrollToPage(currentIndex)
         }
     }
     // 滑动后一段时间没有新的操作就自动复位：
@@ -258,17 +256,15 @@ internal fun NowPlayingCoverflow(
                 .fillMaxSize()
                 .offset(y = -rowShift)
         ) { page ->
-            val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-            val depth = abs(offset).coerceIn(0f, 2f)
             val song = songs[page]
-            // 模糊半径收到 7dp：9dp 时边缘那圈糊得有点重
-            val edgeBlur = ((depth - 0.85f) * 7f).coerceIn(0f, 7f)
-            // 浏览态下停在中间的那张再放大一档，带缩放动画
-            val selectedBoost by animateFloatAsState(
-                targetValue = if (browsing && page == pagerState.currentPage) 1.1f else 1f,
+            // 浏览态才读当前页。自动切歌时 browsing 为 false，这里不会跟着滚动重组。
+            val centered = browsing && page == pagerState.currentPage
+            val selectedBoost = animateFloatAsState(
+                targetValue = if (centered) 1.1f else 1f,
                 animationSpec = tween(240),
                 label = "coverflowSelectedBoost"
             )
+            val coverPx = with(LocalDensity.current) { coverSize.roundToPx() }
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -276,28 +272,7 @@ internal fun NowPlayingCoverflow(
                 Box(
                     modifier = Modifier
                         .size(coverSize)
-                        .then(
-                            if (edgeBlur > 0.5f) {
-                                Modifier.blur(
-                                    radius = edgeBlur.dp,
-                                    edgeTreatment = BlurredEdgeTreatment.Rectangle
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .graphicsLayer {
-                            // 倾斜 24°（最外侧 48°）让透视更明显；
-                            // 同时靠 scale 补偿投影损失，否则大角度会把它压成一条细线
-                            rotationY = offset * 24f
-                            cameraDistance = 16f * density
-                            transformOrigin = TransformOrigin.Center
-                            val scale = (1f - depth * 0.05f) * selectedBoost
-                            scaleX = scale.coerceAtLeast(0.85f)
-                            scaleY = scale.coerceAtLeast(0.85f)
-                            // 按 Android 12+ 设计，连续衰减配合模糊，越远越像退到雾里
-                            alpha = (1f - depth * 0.26f).coerceIn(0.4f, 1f)
-                        }
+                        .coverflowCardMotion(pagerState, page) { selectedBoost.value }
                         .clickable {
                             if (page != pagerState.currentPage) {
                                 // 点两侧同样是「浏览」：滚到中间后要显示歌名
@@ -311,52 +286,106 @@ internal fun NowPlayingCoverflow(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    NowPlayingCoverflowArtwork(song)
+                    NowPlayingCoverflowArtwork(song, coverPx)
                 }
             }
         }
-        // 选中封面的歌名/歌手，落在整行上移后空出来的底部
-        songs.getOrNull(pagerState.currentPage)?.let { selected ->
-            AnimatedVisibility(
-                visible = browsing,
-                enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 3 },
-                exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 },
-                // 跟着封面底部走：封面居中后再减去整行上移量，歌名贴在它下面 12dp，
-                // 否则固定在容器底部会和封面之间空出一大块
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = (maxHeight - coverSize) / 2 + coverSize - rowShift + 12.dp)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .padding(horizontal = 8.dp)
-                ) {
-                    Text(
-                        text = selected.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = selected.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+        CoverflowBrowsingCaption(
+            songs = songs,
+            pagerState = pagerState,
+            browsing = browsing,
+            rowShift = rowShift,
+            maxHeight = maxHeight,
+            coverSize = coverSize
+        )
+    }
+}
+
+/**
+ * 旋转、缩放、透明度和模糊都在绘制阶段读滚动偏移。
+ * 读在组合阶段的话，Coverflow 每一帧都会把可见页重组一遍。
+ */
+private fun Modifier.coverflowCardMotion(
+    pagerState: PagerState,
+    page: Int,
+    selectedBoost: () -> Float
+): Modifier = graphicsLayer {
+    val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+    val depth = abs(offset).coerceIn(0f, 2f)
+    rotationY = offset * 24f
+    cameraDistance = 16f * density
+    transformOrigin = TransformOrigin.Center
+    val scale = ((1f - depth * 0.05f) * selectedBoost()).coerceAtLeast(0.85f)
+    scaleX = scale
+    scaleY = scale
+    alpha = (1f - depth * 0.26f).coerceIn(0.4f, 1f)
+    // 模糊半径收到 7dp：9dp 时边缘那圈糊得有点重
+    val edgeBlur = ((depth - 0.85f) * 7f).coerceIn(0f, 7f)
+    val blurPx = edgeBlur.dp.toPx()
+    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+        BlurEffect(blurPx, blurPx, TileMode.Clamp)
+    } else {
+        null
+    }
+}
+
+@Composable
+private fun BoxWithConstraintsScope.CoverflowBrowsingCaption(
+    songs: List<SongItem>,
+    pagerState: PagerState,
+    browsing: Boolean,
+    rowShift: Dp,
+    maxHeight: Dp,
+    coverSize: Dp
+) {
+    val selected = songs.getOrNull(pagerState.currentPage) ?: return
+    AnimatedVisibility(
+        visible = browsing,
+        enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 3 },
+        exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 },
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .offset(y = (maxHeight - coverSize) / 2 + coverSize - rowShift + 12.dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth(0.72f)
+                .padding(horizontal = 8.dp)
+        ) {
+            Text(
+                text = selected.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = selected.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
 @Composable
-private fun NowPlayingCoverflowArtwork(song: SongItem) {
+private fun NowPlayingCoverflowArtwork(song: SongItem, sizePx: Int) {
+    val context = LocalContext.current
     val coverUrl = rememberSongDisplayCoverUrl(song)
+    val model = remember(context, coverUrl, sizePx) {
+        coverUrl?.let {
+            fastScrollableImageRequest(
+                context,
+                it,
+                sizePx = sizePx.coerceAtLeast(1),
+                crossfade = false
+            )
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -365,9 +394,9 @@ private fun NowPlayingCoverflowArtwork(song: SongItem) {
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
-        if (coverUrl != null) {
+        if (model != null) {
             AsyncImage(
-                model = coverUrl,
+                model = model,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -381,6 +410,23 @@ private fun NowPlayingCoverflowArtwork(song: SongItem) {
             )
         }
     }
+}
+
+/**
+ * 切歌的那一帧先留着上一首的内容，下一帧再换上。
+ * 同一首歌里的偏移、翻译变化仍然当帧生效。
+ */
+@Composable
+internal fun <T> deferOnSongChange(songKey: Any?, value: T): T {
+    var shownKey by remember { mutableStateOf(songKey) }
+    var shown by remember { mutableStateOf(value) }
+    LaunchedEffect(songKey) {
+        if (shownKey == songKey) return@LaunchedEffect
+        withFrameNanos { }
+        shownKey = songKey
+        shown = value
+    }
+    return if (shownKey == songKey) value else shown
 }
 
 /**
