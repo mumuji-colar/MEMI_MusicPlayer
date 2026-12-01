@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +64,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mmc.merimusicplayer.common.R as CoreCommonR
+import com.mmc.merimusicplayer.core.player.PlayerManager
 import com.mmc.merimusicplayer.data.identity.stableKey
 import com.mmc.merimusicplayer.data.model.SongItem
 import com.mmc.merimusicplayer.ui.haptic.HapticIconButton
@@ -164,12 +167,40 @@ internal fun NowPlayingVinylDisc(
 }
 
 /**
+ * 平板竖屏的封面流。不接收播放页传下来的参数，这样歌词、音质、收藏这些刷新
+ * 不会把正在滑动的 Coverflow 再重组一遍。
+ */
+@Composable
+internal fun ColumnScope.NowPlayingTabletCoverflow() {
+    val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
+    val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
+    val queueDisplayRevision by PlayerManager.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
+    val snapshot = remember(queue, currentSong, shuffleEnabled, queueDisplayRevision) {
+        PlayerManager.currentQueueDisplaySnapshot()
+    }
+    val songs = remember(snapshot.items) { snapshot.items.map { it.song } }
+    val onSelect = remember<(Int) -> Unit> {
+        { index -> PlayerManager.playFromQueue(index) }
+    }
+    NowPlayingCoverflow(
+        songs = songs,
+        currentIndex = snapshot.currentDisplayIndex,
+        onSelect = onSelect,
+        modifier = Modifier.weight(1f).fillMaxWidth()
+    )
+}
+
+/**
  * Coverflow 封面流：当前项居中放大，两侧按透视旋转后退。
  *
  * 点击非居中项先滚到中间，点居中项才真正切歌，避免误触。
  */
 /** 浏览态空转多久后自动复位（毫秒） */
 private const val BrowseIdleTimeoutMs = 4_000L
+
+/** 切歌时 Coverflow 横向滑动的时长，黑胶和歌词要等它结束再换 */
+internal const val CoverflowSwitchDurationMs = 320
 
 @Composable
 internal fun NowPlayingCoverflow(
@@ -202,7 +233,7 @@ internal fun NowPlayingCoverflow(
             withFrameNanos { }
             pagerState.animateScrollToPage(
                 page = currentIndex,
-                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = CoverflowSwitchDurationMs, easing = FastOutSlowInEasing)
             )
         }
     }
@@ -439,16 +470,16 @@ private fun NowPlayingCoverflowArtwork(song: SongItem, sizePx: Int) {
 }
 
 /**
- * 切歌的那一帧先留着上一首的内容，下一帧再换上。
+ * 切歌后的黑胶和歌词先留着上一首，等 Coverflow 滑完再换。
  * 同一首歌里的偏移、翻译变化仍然当帧生效。
  */
 @Composable
-internal fun <T> deferOnSongChange(songKey: Any?, value: T): T {
+internal fun <T> deferUntilCoverflowSettles(songKey: Any?, value: T): T {
     var shownKey by remember { mutableStateOf(songKey) }
     var shown by remember { mutableStateOf(value) }
     LaunchedEffect(songKey) {
         if (shownKey == songKey) return@LaunchedEffect
-        withFrameNanos { }
+        delay(CoverflowSwitchDurationMs + 40L)
         shownKey = songKey
         shown = value
     }

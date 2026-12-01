@@ -979,9 +979,9 @@ fun NowPlayingScreen(
     var lyricShareInitialLine by remember(currentSong?.stableKey()) {
         mutableStateOf<LyricEntry?>(null)
     }
-    // 平板竖屏的 Coverflow 需要常驻队列快照；其余场景仍只在弹层打开时计算，省掉每次重组开销
+    // 队列快照只在弹层打开时算。平板 Coverflow 自己订阅队列，避免跟播放页的其它刷新绑在一起
     val queueDisplayState = if (
-        showQueueSheet || showMoreOptions || lyricShareInitialLine != null || tabletPortrait
+        showQueueSheet || showMoreOptions || lyricShareInitialLine != null
     ) {
         remember(queue, currentSong, shuffleEnabled, queueDisplayRevision) {
             PlayerManager.currentQueueDisplaySnapshot()
@@ -1792,7 +1792,10 @@ fun NowPlayingScreen(
                                         // 尽量大，又不至于把右侧歌词压住
                                         val discSize = minOf(maxHeight * 0.99f, maxWidth * 0.60f)
                                         NowPlayingVinylDisc(
-                                            song = currentSong,
+                                            song = deferUntilCoverflowSettles(
+                                                currentSong?.stableKey(),
+                                                currentSong
+                                            ),
                                             isPlaying = isPlaying,
                                             modifier = Modifier
                                                 .size(discSize)
@@ -1810,7 +1813,7 @@ fun NowPlayingScreen(
                                         ) {
                                             if (embeddedLyricsVisible) {
                                                 NowPlayingEmbeddedLyricsContent(
-                                                    content = deferOnSongChange(
+                                                    content = deferUntilCoverflowSettles(
                                                         currentSong?.stableKey(),
                                                         embeddedLyricContent
                                                     ),
@@ -1827,14 +1830,7 @@ fun NowPlayingScreen(
                                             .weight(0.98f)
                                             .fillMaxWidth()
                                     ) {
-                                        NowPlayingCoverflow(
-                                            songs = displayedQueue,
-                                            currentIndex = currentIndexInDisplay,
-                                            onSelect = { index -> PlayerManager.playFromQueue(index) },
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxWidth()
-                                        )
+                                        NowPlayingTabletCoverflow()
                                         Spacer(Modifier.height(10.dp))
                                         Box(Modifier.padding(horizontal = 20.dp)) {
                                             NowPlayingCompactTransportBar(
