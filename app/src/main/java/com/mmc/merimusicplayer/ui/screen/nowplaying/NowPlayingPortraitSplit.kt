@@ -92,7 +92,9 @@ import com.mmc.merimusicplayer.ui.util.rememberSongDisplayCoverUrl
 import com.mmc.merimusicplayer.util.media.fastScrollableImageRequest
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import ui.feice.mochi.shape.MochiRoundedRectangle
 
 private val DiscGrooveColor = Color(0x1FFFFFFF)
@@ -202,6 +204,9 @@ private const val BrowseIdleTimeoutMs = 4_000L
 /** 切歌时 Coverflow 横向滑动的时长，黑胶和歌词要等它结束再换 */
 internal const val CoverflowSwitchDurationMs = 320
 
+/** 等播放器把新曲装进主线程再开始滑，避免和 setMediaItem/prepare 挤在一起 */
+private const val CoverflowPlaybackSettleMs = 450L
+
 @Composable
 internal fun NowPlayingCoverflow(
     songs: List<SongItem>,
@@ -227,9 +232,12 @@ internal fun NowPlayingCoverflow(
     }
     LaunchedEffect(currentIndex, songs.size) {
         if (currentIndex in songs.indices && pagerState.currentPage != currentIndex) {
-            // 外部切歌（迷你条、自动续播）直接复位，不留在浏览态。
-            // 等这一帧画完再滚，避免和切歌那次布局挤在一起。
+            // 外部切歌先复位。播放器会在主线程装载新媒体，这段时间和滑动叠在一起就会掉帧。
+            // 地址写回来说明装载块已经结束，再等一帧后开始滑。
             browsing = false
+            withTimeoutOrNull(CoverflowPlaybackSettleMs) {
+                PlayerManager.currentMediaUrlFlow.first { !it.isNullOrBlank() }
+            }
             withFrameNanos { }
             pagerState.animateScrollToPage(
                 page = currentIndex,
@@ -299,6 +307,7 @@ internal fun NowPlayingCoverflow(
                 label = "coverflowSelectedBoost"
             )
             val coverPx = with(LocalDensity.current) { coverSize.roundToPx() }
+            val appliedBlur = remember { floatArrayOf(-1f) }
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -306,7 +315,7 @@ internal fun NowPlayingCoverflow(
                 Box(
                     modifier = Modifier
                         .size(coverSize)
-                        .coverflowCardMotion(pagerState, page) { selectedBoost.value }
+                        .coverflowCardMotion(pagerState, page, appliedBlur) { selectedBoost.value }
                         .clickable {
                             if (page != pagerState.currentPage) {
                                 // 点两侧同样是「浏览」：滚到中间后要显示歌名
@@ -342,6 +351,7 @@ internal fun NowPlayingCoverflow(
 private fun Modifier.coverflowCardMotion(
     pagerState: PagerState,
     page: Int,
+    appliedBlur: FloatArray,
     selectedBoost: () -> Float
 ): Modifier = graphicsLayer {
     val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
@@ -353,18 +363,21 @@ private fun Modifier.coverflowCardMotion(
     scaleX = scale
     scaleY = scale
     alpha = (1f - depth * 0.26f).coerceIn(0.4f, 1f)
-    // 滚动时关掉模糊。半径跟着每一帧变会让 RenderEffect 整层重画，这是切歌动画掉帧的来源。
+    // 滚动时模糊为 0。半径只在变化时写一次，避免每一帧都新建 RenderEffect。
     // 停稳后两侧仍用 7dp：9dp 时边缘那圈糊得有点重。
     val edgeBlur = if (pagerState.isScrollInProgress) {
         0f
     } else {
         ((depth - 0.85f) * 7f).coerceIn(0f, 7f)
     }
-    val blurPx = edgeBlur.dp.toPx()
-    renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
-        BlurEffect(blurPx, blurPx, TileMode.Clamp)
-    } else {
-        null
+    if (appliedBlur[0] != edgeBlur) {
+        appliedBlur[0] = edgeBlur
+        val blurPx = edgeBlur.dp.toPx()
+        renderEffect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx > 0.5f) {
+            BlurEffect(blurPx, blurPx, TileMode.Clamp)
+        } else {
+            null
+        }
     }
 }
 
@@ -479,7 +492,7 @@ internal fun <T> deferUntilCoverflowSettles(songKey: Any?, value: T): T {
     var shown by remember { mutableStateOf(value) }
     LaunchedEffect(songKey) {
         if (shownKey == songKey) return@LaunchedEffect
-        delay(CoverflowSwitchDurationMs + 40L)
+        delay(CoverflowSwitchDurationMs + CoverflowPlaybackSettleMs + 40L)
         shownKey = songKey
         shown = value
     }
