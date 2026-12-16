@@ -29,6 +29,7 @@ import coil.size.Precision
 import coil.request.ImageRequest
 import coil.request.CachePolicy
 import coil.transform.Transformation
+import com.mmc.merimusicplayer.core.player.cache.imageCacheKeyFallsBackToUrl
 import com.mmc.merimusicplayer.data.traffic.isOfflineModeNow
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.LinkedHashMap
@@ -64,11 +65,7 @@ fun offlineCachedImageRequest(
         .diskCachePolicy(CachePolicy.ENABLED)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(if (offlineMode && remoteSource) CachePolicy.DISABLED else CachePolicy.ENABLED)
-    cacheKey?.trim()?.takeIf(String::isNotEmpty)?.let { resolvedCacheKey ->
-        builder
-            .memoryCacheKey(resolvedCacheKey)
-            .diskCacheKey(resolvedCacheKey)
-    }
+    applyImageCacheKeys(builder, data, cacheKey, offlineMode)
     if (localSource && !resolvedAllowHardware) {
         builder.bitmapConfig(Bitmap.Config.RGB_565)
     }
@@ -104,11 +101,7 @@ fun fastScrollableImageRequest(
         .diskCachePolicy(CachePolicy.ENABLED)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .networkCachePolicy(if (offlineMode && remoteSource) CachePolicy.DISABLED else CachePolicy.ENABLED)
-    cacheKey?.trim()?.takeIf(String::isNotEmpty)?.let { resolvedCacheKey ->
-        builder
-            .memoryCacheKey(resolvedCacheKey)
-            .diskCacheKey(resolvedCacheKey)
-    }
+    applyImageCacheKeys(builder, data, cacheKey, offlineMode)
     if (isLocalImageSource(data)) {
         builder
             .allowHardware(false)
@@ -120,6 +113,29 @@ fun fastScrollableImageRequest(
         builder.crossfade(false)
     }
     return builder.build()
+}
+
+private fun applyImageCacheKeys(
+    builder: ImageRequest.Builder,
+    data: Any?,
+    cacheKey: String?,
+    offlineMode: Boolean
+) {
+    val resolvedCacheKey = cacheKey?.trim()?.takeIf(String::isNotEmpty) ?: return
+    builder.memoryCacheKey(resolvedCacheKey)
+    imageDiskCacheKey(data, resolvedCacheKey, offlineMode)?.let(builder::diskCacheKey)
+}
+
+/**
+ * 远程图片的原始字节与界面无关，联网时磁盘缓存统一落在 URL 上，各界面复用同一份下载。
+ * 离线时无法重新下载，改读界面组合键：升级前的封面只存在组合键下，
+ * 只有缓存层能从组合键取回同一 URL、未命中时回退到 URL 条目，才用组合键，否则仍直接读 URL 条目。
+ * 本地和 content 来源保留带版本的键，避免本地封面混进远程 URL 的缓存条目
+ */
+internal fun imageDiskCacheKey(data: Any?, cacheKey: String, offlineMode: Boolean): String? = when {
+    !isRemoteImageSource(data) -> cacheKey
+    offlineMode && imageCacheKeyFallsBackToUrl(cacheKey, data.toString().trim()) -> cacheKey
+    else -> null
 }
 
 fun isRemoteImageSource(data: Any?): Boolean {
