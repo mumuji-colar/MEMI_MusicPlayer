@@ -10,6 +10,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -49,6 +53,18 @@ internal object PlaybackWidgetUpdater {
     private const val KEY_ARTWORK_READY = "artwork_ready"
     private const val ARTWORK_FILE_NAME = "playback_widget_artwork.png"
     private const val ARTWORK_TEMP_FILE_NAME = "playback_widget_artwork.tmp"
+    /** 落盘缓存尺寸上限，和显示用的 512px 分开 */
+    private const val CACHED_ARTWORK_MAX_PX = 192
+    private const val APP_ICON_SIZE_PX = 256
+    /** 没有封面时的兜底底色：毛玻璃布局上文字是白的，底必须是深色 */
+    private const val FROSTED_FALLBACK_COLOR = 0xFF1B1F22.toInt()
+    /** 超过这个高度就不再当作横条处理（HyperOS 没有 4×1 尺寸） */
+    private const val STRIP_MAX_HEIGHT_DP = 90
+    /**
+     * HyperOS 要求内容距边缘 ≥ 42px（1080p），换算约 15.3dp，向上取 16dp。
+     * 小于这个值的内容会被系统 55px 圆角的裁剪弧切到。
+     */
+    private const val WIDGET_SAFE_AREA_DP = 16
     private const val REQUEST_OPEN_APP = 6100
     private const val REQUEST_PREVIOUS = 6101
     private const val REQUEST_PLAY_PAUSE = 6102
@@ -58,6 +74,7 @@ internal object PlaybackWidgetUpdater {
     private var lastArtworkInput: Bitmap? = null
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
+    private var cachedAppIconArtwork: Bitmap? = null
 
     fun updateFromPlaybackService(
         context: Context,
@@ -298,9 +315,11 @@ internal object PlaybackWidgetUpdater {
             applyPlaybackWidgetProgress(views, state)
             views.setTextViewText(R.id.widget_duration, state.durationText)
         }
+        // 播放/暂停用和预览图一致的手绘图标：Material 那套线条细、转角尖，
+        // 放在大按钮里显单薄，和预览里圆角的粗图标差一截。
         views.setImageViewResource(
             R.id.widget_play_pause,
-            if (state.showPauseAction) CoreCommonR.drawable.round_pause_24 else CoreCommonR.drawable.round_play_arrow_24,
+            if (state.showPauseAction) R.drawable.widget_icon_pause else R.drawable.widget_icon_play,
         )
         if (hasProgress) {
             views.setImageViewResource(
@@ -312,61 +331,131 @@ internal object PlaybackWidgetUpdater {
                 },
             )
         }
-        if (includeBitmapPayload && visuals.primaryControl != null) {
-            views.setImageViewBitmap(R.id.widget_play_pause_background, visuals.primaryControl)
-        } else {
-            views.setImageViewResource(
-                R.id.widget_play_pause_background,
-                R.drawable.widget_primary_control_background,
-            )
-        }
         val cornerRadiusDp = context.resources.getDimension(R.dimen.widget_background_radius) /
             context.resources.displayMetrics.density
+        val density = context.resources.displayMetrics.density
+        val strip = resolvedLayoutRes == R.layout.widget_playback_4x1
         views.setInt(R.id.widget_root, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
-        if (includeBitmapPayload && !compact) {
-            views.setImageViewBitmap(R.id.widget_theme_background,
-                playbackWidgetSurface(size, cornerRadiusDp, visuals.backgroundColor,
-                    renderScale = context.resources.displayMetrics.density))
-            views.setInt(R.id.widget_theme_background, "setColorFilter", android.graphics.Color.TRANSPARENT)
-        } else {
-            views.setImageViewResource(R.id.widget_theme_background, R.drawable.widget_playback_clip)
-            views.setInt(R.id.widget_theme_background, "setColorFilter", visuals.backgroundColor)
-        }
-        views.setViewVisibility(R.id.widget_theme_background,
-            if (includeBitmapPayload && compact) android.view.View.GONE else android.view.View.VISIBLE)
         views.setViewVisibility(R.id.widget_fallback_background, android.view.View.GONE)
-        views.setTextColor(R.id.widget_title, if (compact) android.graphics.Color.WHITE else visuals.textPrimary)
-        views.setTextColor(R.id.widget_subtitle, if (compact) 0xFFE9EFEB.toInt() else visuals.textSecondary)
-        views.setTextColor(R.id.widget_status, if (compact) 0xFFE9EFEB.toInt() else visuals.textSecondary)
-        views.setInt(R.id.widget_play_pause, "setColorFilter", visuals.primaryControlTint)
-        listOf(R.id.widget_previous, R.id.widget_next).forEach { id ->
-            views.setInt(id, "setColorFilter", if (compact) android.graphics.Color.WHITE else visuals.controlTint)
-        }
-        if (hasProgress) {
-            views.setTextColor(R.id.widget_elapsed, visuals.textSecondary)
-            views.setTextColor(R.id.widget_duration, visuals.textSecondary)
-            views.setInt(R.id.widget_favorite, "setColorFilter", visuals.controlTint)
-            views.setInt(R.id.widget_floating_lyrics, "setColorFilter", visuals.controlTint)
-        }
-        val albumArtwork = if (!includeBitmapPayload) null else if (compact) {
-            val cover = visuals.compactArtwork ?: requireNotNull(
-                AppCompatResources.getDrawable(context, R.drawable.ic_memiplayer_round),
-            ).toBitmap(192, 192)
-            playbackWidgetBackdrop(cover, size, cornerRadiusDp, applyScrim = true,
-                renderScale = context.resources.displayMetrics.density)
-        } else visuals.artwork
-        if (albumArtwork != null) {
-            views.setImageViewBitmap(R.id.widget_album_art, albumArtwork)
-            views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
-        } else {
-            views.setImageViewResource(R.id.widget_album_art, R.drawable.ic_memiplayer_round)
-            if (!compact) {
-                views.setInt(R.id.widget_album_shell, "setBackgroundResource", R.drawable.widget_album_background)
+
+        when {
+            // ═══ 2×2：封面铺满整格 + 自适应遮罩 + 自适应文字 ═══
+            compact -> {
+                // 不再强行裁成 1:1：格子不是正方形时留白会让下半部分像被裁掉，
+                // 和同屏原生小部件也不一致。改为按格子实际比例生成底图，
+                // 圆角交给底图 + 遮罩自带的 radius 处理，四角曲率一致。
+                val coverBitmap = if (includeBitmapPayload) visuals.compactArtwork else null
+                if (coverBitmap != null) {
+                    val coverBackdrop = playbackWidgetBackdrop(
+                        artwork = coverBitmap,
+                        size = size,
+                        cornerRadiusDp = cornerRadiusDp,
+                        applyScrim = false,
+                        renderScale = density,
+                    )
+                    views.setImageViewBitmap(R.id.widget_album_art, coverBackdrop)
+                    views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
+                } else {
+                    views.setImageViewBitmap(R.id.widget_album_art, appIconArtwork(context))
+                }
+                if (coverBitmap != null) {
+                    views.setViewVisibility(R.id.widget_theme_background, android.view.View.GONE)
+                    views.setViewVisibility(R.id.widget_album_scrim, android.view.View.VISIBLE)
+                    // 和 4×1 / 4×2 统一用深色遮罩，白字白图标，三个组件观感一致
+                    views.setImageViewResource(R.id.widget_album_scrim, R.drawable.widget_scrim_bottom)
+                } else {
+                    // 没有封面时铺深色底（白字才看得见），不需要遮罩
+                    views.setImageViewResource(R.id.widget_theme_background, R.drawable.widget_playback_clip)
+                    views.setInt(R.id.widget_theme_background, "setColorFilter", FROSTED_FALLBACK_COLOR)
+                    views.setViewVisibility(R.id.widget_theme_background, android.view.View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_album_scrim, android.view.View.GONE)
+                }
+                views.setTextColor(R.id.widget_title, android.graphics.Color.WHITE)
+                views.setTextColor(R.id.widget_subtitle, 0xD9FFFFFF.toInt())
+                views.setTextColor(R.id.widget_status, 0xD9FFFFFF.toInt())
+                views.setInt(R.id.widget_play_pause, "setColorFilter", android.graphics.Color.WHITE)
+                views.setImageViewResource(R.id.widget_play_pause_background, R.drawable.widget_control_circle_translucent)
             }
-        }
-        if (compact) {
-            views.setViewVisibility(R.id.widget_album_scrim,
-                if (albumArtwork == null) android.view.View.VISIBLE else android.view.View.GONE)
+
+            // ═══ 4×1：封面毛玻璃铺满 + 深色压暗 + 白色文字 + 播放键 ═══
+            strip -> {
+                val backdropSource = if (includeBitmapPayload) visuals.backdropBitmap else null
+                if (backdropSource != null) {
+                    val backdrop = playbackWidgetBackdrop(
+                        artwork = backdropSource,
+                        size = size,
+                        cornerRadiusDp = cornerRadiusDp,
+                        applyScrim = true,
+                        renderScale = density,
+                    )
+                    views.setImageViewBitmap(R.id.widget_theme_background, backdrop)
+                    views.setInt(R.id.widget_theme_background, "setColorFilter", android.graphics.Color.TRANSPARENT)
+                } else {
+                    views.setImageViewResource(R.id.widget_theme_background, R.drawable.widget_playback_clip)
+                    views.setInt(R.id.widget_theme_background, "setColorFilter", FROSTED_FALLBACK_COLOR)
+                }
+                views.setViewVisibility(R.id.widget_theme_background, android.view.View.VISIBLE)
+                views.setViewVisibility(R.id.widget_album_scrim, android.view.View.GONE)
+                views.setTextColor(R.id.widget_title, android.graphics.Color.WHITE)
+                views.setTextColor(R.id.widget_subtitle, 0xD9FFFFFF.toInt())
+                views.setTextColor(R.id.widget_status, 0xD9FFFFFF.toInt())
+                // 白色三角叠在毛玻璃圆底上
+                views.setInt(R.id.widget_play_pause, "setColorFilter", android.graphics.Color.WHITE)
+                views.setImageViewResource(R.id.widget_play_pause_background, R.drawable.widget_control_circle_translucent)
+            }
+
+            // ═══ 4×2：白底卡片 + 大封面 + 文字 + 三键 ═══
+            else -> {
+                // ═══ 4×2：毛玻璃封面底（和 4×1 一致）+ 白色文字 + 大封面 ═══
+                val backdropSource = if (includeBitmapPayload) visuals.backdropBitmap else null
+                if (backdropSource != null) {
+                    views.setImageViewBitmap(
+                        R.id.widget_theme_background,
+                        playbackWidgetBackdrop(
+                            artwork = backdropSource,
+                            size = size,
+                            cornerRadiusDp = cornerRadiusDp,
+                            applyScrim = true,   // 深色压暗直接烘进位图，白字在任何封面上都够对比
+                            renderScale = density,
+                        ),
+                    )
+                    views.setInt(R.id.widget_theme_background, "setColorFilter", android.graphics.Color.TRANSPARENT)
+                } else {
+                    views.setImageViewResource(R.id.widget_theme_background, R.drawable.widget_playback_clip)
+                    views.setInt(R.id.widget_theme_background, "setColorFilter", FROSTED_FALLBACK_COLOR)
+                }
+                views.setViewVisibility(R.id.widget_theme_background, android.view.View.VISIBLE)
+                views.setViewVisibility(R.id.widget_album_scrim, android.view.View.GONE)
+                // 只在真正播放时露出进度条：暂停 / 空闲时和预览图一样干净
+                views.setViewVisibility(
+                    R.id.widget_progress_row,
+                    if (state.isPlaying && state.hasSong) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setTextColor(R.id.widget_title, android.graphics.Color.WHITE)
+                views.setTextColor(R.id.widget_subtitle, 0xD9FFFFFF.toInt())
+                views.setTextColor(R.id.widget_status, 0xD9FFFFFF.toInt())
+                // 毛玻璃上用白色图标，播放键也不要圆底（保持清简）
+                views.setInt(R.id.widget_play_pause, "setColorFilter", android.graphics.Color.WHITE)
+                views.setImageViewResource(R.id.widget_play_pause_background, R.drawable.widget_control_circle_translucent)
+                views.setViewVisibility(R.id.widget_play_pause_background, android.view.View.GONE)
+                listOf(R.id.widget_previous, R.id.widget_next).forEach { id ->
+                    views.setInt(id, "setColorFilter", android.graphics.Color.WHITE)
+                }
+                if (hasProgress) {
+                    views.setTextColor(R.id.widget_elapsed, 0xD9FFFFFF.toInt())
+                    views.setTextColor(R.id.widget_duration, 0xD9FFFFFF.toInt())
+                    views.setInt(R.id.widget_favorite, "setColorFilter", android.graphics.Color.WHITE)
+                    views.setInt(R.id.widget_floating_lyrics, "setColorFilter", android.graphics.Color.WHITE)
+                }
+                // 封面圆角缩略图
+                if (includeBitmapPayload && visuals.artwork != null) {
+                    views.setImageViewBitmap(R.id.widget_album_art, visuals.artwork)
+                    views.setInt(R.id.widget_album_shell, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
+                } else {
+                    views.setImageViewBitmap(R.id.widget_album_art, appIconArtwork(context))
+                    views.setInt(R.id.widget_album_shell, "setBackgroundResource", R.drawable.widget_album_background)
+                }
+            }
         }
 
         val openAppIntent = openAppPendingIntent(context)
@@ -563,61 +652,81 @@ internal object PlaybackWidgetUpdater {
         hasProgress: Boolean,
     ) {
         val strip = layoutRes == R.layout.widget_playback_4x1
-        val expanded = layoutRes == R.layout.widget_playback_4x2_expanded
-        val spec = playbackWidgetLayoutSpec(size, hasProgress)
+        val compact = layoutRes == R.layout.widget_playback_2x2
         val density = context.resources.displayMetrics.density
-        val padding = if (strip) 8 else spec.horizontalPaddingDp
-        val topPadding = if (strip) 4 else spec.topPaddingDp
-        val bottomPadding = if (strip) 4 else spec.bottomPaddingDp
+        // 内边距跟布局 XML 对齐（setViewPadding 会覆盖 XML 值，所以这里写成同一套数字）
+        //
+        // HyperOS 规范要求内容距边缘至少 42px（1080p），换算约 15.3dp。
+        // 之前横条用的 10dp、4×2 用的 14dp 都小于这个安全区，
+        // 内容正好落进系统 55px 圆角的裁剪弧里——按钮被切角、边缘图标显示异常都是这个原因。
+        val safe = WIDGET_SAFE_AREA_DP
+        val paddingStart = when {
+            strip -> safe + 2
+            compact -> safe
+            else -> safe + 2
+        }
+        val paddingEnd = when {
+            strip -> safe + 2
+            compact -> safe
+            else -> safe
+        }
+        val paddingTop = safe
+        val paddingBottom = safe
         views.setViewPadding(
             R.id.widget_main_content,
-            (padding * density).roundToInt(), (topPadding * density).roundToInt(),
-            (padding * density).roundToInt(), (bottomPadding * density).roundToInt(),
-        )
-        views.setTextViewTextSize(R.id.widget_status, TypedValue.COMPLEX_UNIT_SP, spec.statusTextSizeSp)
-        views.setTextViewTextSize(
-            R.id.widget_title, TypedValue.COMPLEX_UNIT_SP,
-            if (strip) 16f else spec.titleTextSizeSp,
-        )
-        views.setTextViewTextSize(
-            R.id.widget_subtitle, TypedValue.COMPLEX_UNIT_SP,
-            if (strip) 12f else spec.subtitleTextSizeSp,
+            (paddingStart * density).roundToInt(), (paddingTop * density).roundToInt(),
+            (paddingEnd * density).roundToInt(), (paddingBottom * density).roundToInt(),
         )
         val largeText = context.resources.configuration.fontScale >= 1.3f
-        views.setViewVisibility(R.id.widget_status, if (expanded && !largeText) android.view.View.VISIBLE else android.view.View.GONE)
+        views.setViewVisibility(R.id.widget_status, android.view.View.GONE)
         views.setViewVisibility(
             R.id.widget_subtitle,
-            if (largeText && size.heightDp < 130) {
+            if (largeText && size.heightDp < 130 && !strip) {
                 android.view.View.GONE
             } else {
                 android.view.View.VISIBLE
             },
         )
-        views.setViewVisibility(R.id.widget_previous_touch, android.view.View.VISIBLE)
-        if (hasProgress) {
-            views.setViewVisibility(
-                R.id.widget_floating_lyrics_touch,
-                if (size.widthDp >= 280) android.view.View.VISIBLE else android.view.View.GONE,
-            )
-            views.setTextViewTextSize(R.id.widget_elapsed, TypedValue.COMPLEX_UNIT_SP, 11f)
-            views.setTextViewTextSize(R.id.widget_duration, TypedValue.COMPLEX_UNIT_SP, 11f)
-            listOf(R.id.widget_elapsed, R.id.widget_duration).forEach { id ->
-                views.setViewVisibility(id, if (largeText && !expanded) android.view.View.GONE else android.view.View.VISIBLE)
+        // 4×2 / 2×2 没有收藏和歌词按钮（参考设计的布局只有三键 / 单键）
+        views.setViewVisibility(R.id.widget_favorite_touch, android.view.View.GONE)
+        views.setViewVisibility(R.id.widget_floating_lyrics_touch, android.view.View.GONE)
+        views.setViewVisibility(R.id.widget_elapsed, android.view.View.GONE)
+        views.setViewVisibility(R.id.widget_duration, android.view.View.GONE)
+        // 进度条默认隐藏，只在 buildRemoteViews 里按播放状态打开（这里拿不到 state）
+        views.setViewVisibility(R.id.widget_progress_row, android.view.View.GONE)
+
+        when {
+            strip -> {
+                // 横条的高度差别很大（56dp 到 90dp 都可能），按钮尺寸按可用高度算，
+                // 固定 44dp 在矮格子里会顶破上下安全区被裁掉。
+                val availableDp = (size.heightDp - safe * 2).coerceAtLeast(24)
+                val buttonDp = availableDp.coerceIn(28, 44)
+                views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 17f)
+                views.setTextViewTextSize(R.id.widget_subtitle, TypedValue.COMPLEX_UNIT_SP, 13f)
+                applyViewSize(views, R.id.widget_play_pause_touch, buttonDp, buttonDp)
+                applyViewSize(views, R.id.widget_play_pause_background, buttonDp - 4, buttonDp - 4)
+                val iconDp = (buttonDp - 14).coerceIn(14, 22)
+                applyViewSize(views, R.id.widget_play_pause, iconDp, iconDp)
             }
-            applyViewSize(views, R.id.widget_progress_row, null, spec.progressRowHeightDp)
+            compact -> {
+                // 2×2：文字 14/11，播放键 36dp（原来 40dp 在 2×2 里偏大）
+                views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 14f)
+                views.setTextViewTextSize(R.id.widget_subtitle, TypedValue.COMPLEX_UNIT_SP, 11f)
+                applyViewSize(views, R.id.widget_play_pause_touch, 36, 36)
+                applyViewSize(views, R.id.widget_play_pause_background, 36, 36)
+                applyViewSize(views, R.id.widget_play_pause, 18, 18)
+            }
+            else -> {
+                // 4×2：封面 80dp，文字 19/14，三键
+                views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 19f)
+                views.setTextViewTextSize(R.id.widget_subtitle, TypedValue.COMPLEX_UNIT_SP, 14f)
+                applyViewSize(views, R.id.widget_album_shell, 80, 80)
+                applyViewSize(views, R.id.widget_controls, null, 40)
+                applyViewSize(views, R.id.widget_previous, 26, 26)
+                applyViewSize(views, R.id.widget_next, 26, 26)
+                applyViewSize(views, R.id.widget_play_pause, 30, 30)
+            }
         }
-        val albumSize = if (strip) {
-            40
-        } else {
-            spec.albumSizeDp
-        }
-        if (layoutRes != R.layout.widget_playback_2x2) {
-            applyViewSize(views, R.id.widget_album_shell, albumSize, albumSize)
-        }
-        applyViewSize(views, R.id.widget_controls, null,
-            if (strip) 48 else if (hasProgress) spec.controlsHeightDp else 44,
-        )
-        applyWidgetControlSizes(views, spec, hasProgress)
     }
 
     private fun isPlaybackWidgetWithProgress(@LayoutRes layoutRes: Int): Boolean {
@@ -630,11 +739,26 @@ internal object PlaybackWidgetUpdater {
         @LayoutRes layoutRes: Int,
         size: PlaybackWidgetSize,
     ): Int {
-        if (layoutRes == R.layout.widget_playback_4x1) return layoutRes
+        // HyperOS 的标准小部件尺寸只有 2×2 / 4×2 / 4×4，没有 4×1。
+        // 之前对 4×1 无条件返回横条布局，被放进 2 行高的格子时，
+        // 整个横向布局被纵向拉伸，播放键变得巨大、图标被裁掉两侧。
+        // 只有格子确实矮（≤ 90dp）才用横条，否则退到 4×2 正常排版。
+        if (layoutRes == R.layout.widget_playback_4x1) {
+            return if (size.heightDp <= STRIP_MAX_HEIGHT_DP) {
+                R.layout.widget_playback_4x1
+            } else {
+                resolveFullPlaybackLayoutRes(size)
+            }
+        }
         if (size.heightDp < PLAYBACK_WIDGET_DEFAULT_HEIGHT_DP && size.widthDp >= 240) {
             return R.layout.widget_playback_4x1
         }
         if (layoutRes == R.layout.widget_playback_2x2) return layoutRes
+        return resolveFullPlaybackLayoutRes(size)
+    }
+
+    @LayoutRes
+    private fun resolveFullPlaybackLayoutRes(size: PlaybackWidgetSize): Int {
         return if (shouldUseExpandedFullPlaybackWidgetLayout(size)) {
             R.layout.widget_playback_4x2_expanded
         } else {
@@ -837,11 +961,43 @@ internal object PlaybackWidgetUpdater {
         return visuals
     }
 
+    /**
+     * 没有封面时用应用自己的启动图标兜底。
+     * 之前用的是 ic_memiplayer_round（那个蓝底 MEMI 文字标），和 App 现在的图标不是一个，
+     * 小组件左侧就会显示成"别的应用"的图标。
+     */
+    private fun appIconArtwork(context: Context): Bitmap {
+        cachedAppIconArtwork?.let { return it }
+        val icon = runCatching {
+            context.packageManager.getApplicationIcon(context.packageName)
+        }.getOrNull()
+        val bitmap = icon?.toBitmap(APP_ICON_SIZE_PX, APP_ICON_SIZE_PX)
+            ?: requireNotNull(
+                AppCompatResources.getDrawable(context, R.drawable.ic_memiplayer_round),
+            ).toBitmap(APP_ICON_SIZE_PX, APP_ICON_SIZE_PX)
+        val rounded = Bitmap.createBitmap(APP_ICON_SIZE_PX, APP_ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(rounded)
+        val radius = APP_ICON_SIZE_PX / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawCircle(radius, radius, radius, paint)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(bitmap, 0f, 0f, paint)
+        cachedAppIconArtwork = rounded
+        return rounded
+    }
     private fun saveCachedArtwork(context: Context, artwork: Bitmap) {
+        // 落盘只存 192px：这份缓存只在恢复态 / 小组件重建时兜底用，
+        // 而写 PNG 是在切歌主线程上跑的，直接存 512px 会多花几十毫秒，
+        // 正好压在 Coverflow 滑动上。
+        val cached = if (maxOf(artwork.width, artwork.height) > CACHED_ARTWORK_MAX_PX) {
+            Bitmap.createScaledBitmap(artwork, CACHED_ARTWORK_MAX_PX, CACHED_ARTWORK_MAX_PX, true)
+        } else {
+            artwork
+        }
         val temporaryFile = cachedArtworkTempFile(context)
         runCatching {
             FileOutputStream(temporaryFile).use { output ->
-                check(artwork.compress(Bitmap.CompressFormat.PNG, 100, output))
+                check(cached.compress(Bitmap.CompressFormat.PNG, 100, output))
             }
             val targetFile = cachedArtworkFile(context)
             if (!temporaryFile.renameTo(targetFile)) {
@@ -851,6 +1007,7 @@ internal object PlaybackWidgetUpdater {
         }.onFailure {
             temporaryFile.delete()
         }
+        if (cached !== artwork) cached.recycle()
     }
 
     private fun readCachedArtwork(

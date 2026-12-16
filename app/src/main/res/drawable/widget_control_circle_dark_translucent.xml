@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 浅色封面上的按钮底：极淡的黑，避免白色圆在白色遮罩上消失 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#24000000" />
+</shape>

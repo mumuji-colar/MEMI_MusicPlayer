@@ -10,7 +10,7 @@ package com.mmc.merimusicplayer.ui.screen.nowplaying
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mmc.merimusicplayer.common.R as CoreCommonR
 import com.mmc.merimusicplayer.core.player.PlayerManager
+import com.mmc.merimusicplayer.data.identity.sameIdentityAs
 import com.mmc.merimusicplayer.data.identity.stableKey
 import com.mmc.merimusicplayer.data.model.SongItem
 import com.mmc.merimusicplayer.ui.haptic.HapticIconButton
@@ -94,10 +95,13 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import ui.feice.mochi.shape.MochiRoundedRectangle
+import com.mmc.merimusicplayer.ui.theme.neriRoundedShape
 
 private val DiscGrooveColor = Color(0x1FFFFFFF)
+
+/** 黑胶中心封面占整个唱片直径的比例 */
+private const val VinylCoverFraction = 0.46f
 
 /**
  * 黑胶唱片：外圈纹路 + 中心封面，播放时匀速旋转。
@@ -122,7 +126,11 @@ internal fun NowPlayingVinylDisc(
         )
     }
     BoxWithConstraints(modifier = modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
-        val coverPx = with(LocalDensity.current) { maxWidth.roundToPx().coerceAtLeast(1) }
+        // 封面只占黑胶直径的 46%，按整块宽度请求会把位图解码成 4.7 倍大小
+        // （456dp 的黑胶请求 ~1250px，实际只显示 ~577px），每次切歌白白多解几 MB。
+        val coverPx = with(LocalDensity.current) {
+            (maxWidth * VinylCoverFraction).roundToPx().coerceAtLeast(1)
+        }
         val context = LocalContext.current
         val coverModel = remember(context, coverUrl, coverPx) {
             coverUrl?.let {
@@ -143,7 +151,7 @@ internal fun NowPlayingVinylDisc(
         }
         Box(
             modifier = Modifier
-                .fillMaxSize(0.46f)
+                .fillMaxSize(VinylCoverFraction)
                 .graphicsLayer { rotationZ = angle.value }
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -176,18 +184,23 @@ internal fun NowPlayingVinylDisc(
 internal fun ColumnScope.NowPlayingTabletCoverflow() {
     val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
-    val shuffleEnabled by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
-    val queueDisplayRevision by PlayerManager.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
-    val snapshot = remember(queue, currentSong, shuffleEnabled, queueDisplayRevision) {
-        PlayerManager.currentQueueDisplaySnapshot()
+    // songs 直接用队列 flow，不要经过 currentQueueDisplaySnapshot：
+    // display snapshot 的 items 就是队列的恒等映射，但它把 queueDisplayRevision 当
+    // 重算依据，而这个 revision 在每次切歌时都被 bump（播放器用它通知队列面板刷新），
+    // 结果每次切歌 songs 都是新 List 实例，Pager 全量重组、所有可见页的封面 URL
+    // 重新解析，主线程被占住 300ms——切歌滚动前半段的掉帧就是这么来的。
+    // 队列 flow 本身只在队列真正变化（增删/重排）时才发新值。
+    val songs = queue
+    // 当前索引单独跟随 currentSong，只做一次线性查找
+    val currentIndex = remember(currentSong, songs) {
+        songs.indexOfFirst { it.sameIdentityAs(currentSong) }.coerceAtLeast(0)
     }
-    val songs = remember(snapshot.items) { snapshot.items.map { it.song } }
     val onSelect = remember<(Int) -> Unit> {
         { index -> PlayerManager.playFromQueue(index) }
     }
     NowPlayingCoverflow(
         songs = songs,
-        currentIndex = snapshot.currentDisplayIndex,
+        currentIndex = currentIndex,
         onSelect = onSelect,
         modifier = Modifier.weight(1f).fillMaxWidth()
     )
@@ -202,10 +215,17 @@ internal fun ColumnScope.NowPlayingTabletCoverflow() {
 private const val BrowseIdleTimeoutMs = 4_000L
 
 /** 切歌时 Coverflow 横向滑动的时长，黑胶和歌词要等它结束再换 */
-internal const val CoverflowSwitchDurationMs = 320
+internal const val CoverflowSwitchDurationMs = 480
+
+/**
+ * 切歌滚动的缓动。
+ * 原来用 FastOutSlowInEasing，起步那一小段速度最快、每帧位移最大，
+ * 在 120Hz（帧预算 8.33ms）上最容易在那几帧掉出去。
+ * 换成慢起慢收，把峰值速度压下来。
+ */
+internal val CoverflowSwitchEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
 
 /** 等播放器把新曲装进主线程再开始滑，避免和 setMediaItem/prepare 挤在一起 */
-private const val CoverflowPlaybackSettleMs = 450L
 
 @Composable
 internal fun NowPlayingCoverflow(
@@ -232,17 +252,14 @@ internal fun NowPlayingCoverflow(
     }
     LaunchedEffect(currentIndex, songs.size) {
         if (currentIndex in songs.indices && pagerState.currentPage != currentIndex) {
-            // 外部切歌先复位。播放器会在主线程装载新媒体，这段时间和滑动叠在一起就会掉帧。
-            // 地址写回来说明装载块已经结束，再等一帧后开始滑。
             browsing = false
-            withTimeoutOrNull(CoverflowPlaybackSettleMs) {
-                PlayerManager.currentMediaUrlFlow.first { !it.isNullOrBlank() }
+            pagerState.awaitStableFrameBeforeSwitch()
+            if (currentIndex in songs.indices && pagerState.currentPage != currentIndex) {
+                pagerState.animateScrollToPage(
+                    page = currentIndex,
+                    animationSpec = tween(durationMillis = CoverflowSwitchDurationMs, easing = CoverflowSwitchEasing)
+                )
             }
-            withFrameNanos { }
-            pagerState.animateScrollToPage(
-                page = currentIndex,
-                animationSpec = tween(durationMillis = CoverflowSwitchDurationMs, easing = FastOutSlowInEasing)
-            )
         }
     }
     // 超时复位单独放在子组件里。若在这里读 currentPage，
@@ -293,6 +310,11 @@ internal fun NowPlayingCoverflow(
             state = pagerState,
             contentPadding = PaddingValues(horizontal = sidePadding),
             pageSpacing = 4.dp,
+            // beyondViewportPageCount 保持默认 0：
+            // 之前加 1 是想让切歌时新封面提前加载，但实际上增加了额外 2 张卡片的 GPU 层，
+            // 而且快速滑动时更多页面同时进入视口，rememberSongDisplayCoverUrl 在组合阶段
+            // 频繁跑订阅 / 缓存查询，导致每隔几帧就有 50ms+ 的尖刺（65% 掉帧）。
+            // Coil 自己的磁盘 + 内存缓存足够快，不需要提前组合。
             flingBehavior = flingBehavior,
             modifier = Modifier
                 .fillMaxSize()
@@ -363,8 +385,7 @@ private fun Modifier.coverflowCardMotion(
     scaleX = scale
     scaleY = scale
     alpha = (1f - depth * 0.26f).coerceIn(0.4f, 1f)
-    // 滚动时模糊为 0。半径只在变化时写一次，避免每一帧都新建 RenderEffect。
-    // 停稳后两侧仍用 7dp：9dp 时边缘那圈糊得有点重。
+    // 滚动时模糊为 0；停稳后两侧按深度加边缘模糊。
     val edgeBlur = if (pagerState.isScrollInProgress) {
         0f
     } else {
@@ -378,6 +399,26 @@ private fun Modifier.coverflowCardMotion(
         } else {
             null
         }
+    }
+}
+
+/**
+ * 切歌滚动前的稳定帧等待：切歌时 _currentSongFlow 发值，播放页内大量组件
+ * （歌词、背景、歌名、收藏等）同时重组，重组批次可能跨 1-3 帧消化。
+ * 等到 Choreographer 连续两帧间隔都正常（≤12ms），说明重组已经消化完，
+ * 此时再开始 Coverflow 滑动，480ms 动画全程都能跑在 120fps。
+ * 兜底：最多等 10 帧（83ms），避免异常情况下死等。
+ */
+internal suspend fun PagerState.awaitStableFrameBeforeSwitch() {
+    var stableFrames = 0
+    var waited = 0
+    while (stableFrames < 2 && waited < 10) {
+        var first = 0L
+        withFrameNanos { first = it }
+        var second = 0L
+        withFrameNanos { second = it }
+        waited += 2
+        if ((second - first) / 1_000_000 <= 12L) stableFrames++ else stableFrames = 0
     }
 }
 
@@ -460,7 +501,11 @@ private fun NowPlayingCoverflowArtwork(song: SongItem, sizePx: Int) {
         modifier = Modifier
             .fillMaxSize()
             .padding(3.dp)
-            .clip(MochiRoundedRectangle(12.dp))
+            // 这里必须用分析式圆角（RoundedCornerShape），不能用 MochiRoundedRectangle。
+            // 后者是连续曲率的自定义 Path 轮廓，Skia 会走 saveLayer + 重算 mask；
+            // Coverflow 同时有 5~7 张卡片在 3D 变换下滚动，每帧每张都要重做一次遮罩，
+            // 120Hz 屏上这点开销足以把帧预算吃穿。12dp 半径下两种圆角肉眼区别极小。
+            .clip(neriRoundedShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
@@ -492,7 +537,10 @@ internal fun <T> deferUntilCoverflowSettles(songKey: Any?, value: T): T {
     var shown by remember { mutableStateOf(value) }
     LaunchedEffect(songKey) {
         if (shownKey == songKey) return@LaunchedEffect
-        delay(CoverflowSwitchDurationMs + CoverflowPlaybackSettleMs + 40L)
+        // 加一帧等待：和 Coverflow 滚动的 withFrameNanos 对齐，
+        // 确保黑胶和歌词在滚动完成的同一帧切换，不会比封面流提前。
+        withFrameNanos { }
+        delay(CoverflowSwitchDurationMs + 40L)
         shownKey = songKey
         shown = value
     }

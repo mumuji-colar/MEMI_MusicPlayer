@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  进度条：三个小组件现在都压在深色遮罩上，轨道和进度都要用白色系，
+  否则深色进度条在毛玻璃上看不见。
+-->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
             <corners android:radius="2dp" />
-            <solid android:color="@color/widget_progress_track" />
+            <solid android:color="#3DFFFFFF" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
                 <corners android:radius="2dp" />
-                <solid android:color="@color/widget_text_primary" />
+                <solid android:color="#E6FFFFFF" />
             </shape>
         </clip>
     </item>

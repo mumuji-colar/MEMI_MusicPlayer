@@ -1,28 +1,185 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_playback_background">
-    <ImageView android:id="@+id/widget_fallback_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_playback_background" android:visibility="gone" />
-    <ImageView android:id="@+id/widget_theme_background" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_playback_clip" android:visibility="gone" />
-    <FrameLayout android:id="@+id/widget_album_shell" android:layout_width="match_parent" android:layout_height="match_parent">
-        <ImageView android:id="@+id/widget_album_art" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/widget_album_art" android:scaleType="fitXY" android:src="@drawable/ic_memiplayer_round" />
-        <ImageView android:id="@+id/widget_album_scrim" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="fitXY" android:src="@drawable/widget_compact_scrim" />
+<!--
+  2×2 · 封面方卡
+  封面模糊铺满 + 自上而下白色渐变，底部左侧歌名/歌手，右侧播放键。
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_playback_background">
+
+    <ImageView
+        android:id="@+id/widget_fallback_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_playback_background"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/widget_theme_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
+    <!-- 封面（铺满） -->
+    <FrameLayout
+        android:id="@+id/widget_album_shell"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center">
+
+        <ImageView
+            android:id="@+id/widget_album_art"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/widget_album_art"
+            android:scaleType="fitXY"
+            android:src="@drawable/ic_memiplayer_round" />
     </FrameLayout>
-    <RelativeLayout android:id="@+id/widget_main_content" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingStart="6dp" android:paddingTop="8dp" android:paddingEnd="6dp" android:paddingBottom="6dp">
-        <LinearLayout android:id="@+id/widget_song_info" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_centerVertical="true" android:orientation="vertical" android:layout_above="@id/widget_controls" android:layout_alignParentTop="true" android:gravity="center_vertical">
-            <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:text="@string/widget_playback_ready" android:textColor="@android:color/white" android:textSize="11sp" android:visibility="gone" />
-            <TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:text="@string/app_name" android:textColor="@android:color/white" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/widget_subtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:includeFontPadding="false" android:maxLines="1" android:text="@string/widget_playback_idle_subtitle" android:textColor="@android:color/white" android:textSize="12sp" />
+
+    <!-- 白色渐变遮罩：上方透明，下方不透明白 -->
+    <ImageView
+        android:id="@+id/widget_album_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_scrim_white" />
+
+    <LinearLayout
+        android:id="@+id/widget_main_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:paddingStart="16dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp"
+        android:baselineAligned="false"
+        android:gravity="bottom"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textSize="9sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/app_name"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_playback_idle_subtitle"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="11sp" />
+
+            <RelativeLayout
+                android:id="@+id/widget_progress_row"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:layout_marginTop="4dp"
+                android:visibility="gone">
+
+                <Chronometer
+                    android:id="@+id/widget_elapsed"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="0"
+                    android:visibility="gone" />
+
+                <ProgressBar
+                    android:id="@+id/widget_progress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="2dp"
+                    android:layout_centerVertical="true"
+                    android:indeterminate="false"
+                    android:max="1000"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_progress" />
+
+                <TextView
+                    android:id="@+id/widget_duration"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+            </RelativeLayout>
         </LinearLayout>
-        <LinearLayout android:id="@+id/widget_controls" android:layout_width="match_parent" android:layout_height="44dp" android:layout_alignParentBottom="true" android:baselineAligned="false" android:gravity="center" android:orientation="horizontal">
-            <FrameLayout android:id="@+id/widget_previous_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/widget_control_background" android:clickable="true" android:focusable="true">
-                <ImageView android:id="@+id/widget_previous" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center" android:contentDescription="@null" android:scaleType="fitCenter" android:src="@drawable/round_skip_previous_24" />
-            </FrameLayout>
-            <FrameLayout android:id="@+id/widget_play_pause_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/widget_control_background" android:clickable="true" android:focusable="true">
-                <ImageView android:id="@+id/widget_play_pause_background" android:layout_width="36dp" android:layout_height="36dp" android:layout_gravity="center" android:contentDescription="@null" android:scaleType="fitCenter" android:src="@drawable/widget_primary_control_background" />
-                <ImageView android:id="@+id/widget_play_pause" android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center" android:contentDescription="@null" android:scaleType="fitCenter" android:src="@drawable/widget_icon_play" />
-            </FrameLayout>
-            <FrameLayout android:id="@+id/widget_next_touch" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@drawable/widget_control_background" android:clickable="true" android:focusable="true">
-                <ImageView android:id="@+id/widget_next" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center" android:contentDescription="@null" android:scaleType="fitCenter" android:src="@drawable/round_skip_next_24" />
-            </FrameLayout>
-        </LinearLayout>
-    </RelativeLayout>
+
+        <!-- 播放 / 暂停 -->
+        <FrameLayout
+            android:id="@+id/widget_play_pause_touch"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/widget_control_background"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ImageView
+                android:id="@+id/widget_play_pause_background"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_control_circle_translucent" />
+
+            <ImageView
+                android:id="@+id/widget_play_pause"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:scaleType="fitCenter"
+                android:src="@drawable/widget_icon_play" />
+        </FrameLayout>
+
+        <!-- 未使用但保留 id -->
+        <FrameLayout android:id="@+id/widget_controls" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+        <FrameLayout android:id="@+id/widget_previous_touch" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone">
+            <ImageView android:id="@+id/widget_previous" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@null" />
+        </FrameLayout>
+        <FrameLayout android:id="@+id/widget_next_touch" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone">
+            <ImageView android:id="@+id/widget_next" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@null" />
+        </FrameLayout>
+        <FrameLayout android:id="@+id/widget_favorite_touch" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone">
+            <ImageView android:id="@+id/widget_favorite" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@null" />
+        </FrameLayout>
+        <FrameLayout android:id="@+id/widget_floating_lyrics_touch" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone">
+            <ImageView android:id="@+id/widget_floating_lyrics" android:layout_width="1dp" android:layout_height="1dp" android:contentDescription="@null" />
+        </FrameLayout>
+    </LinearLayout>
 </FrameLayout>

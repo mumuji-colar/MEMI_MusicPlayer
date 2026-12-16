@@ -137,15 +137,17 @@ class BlurTransformation(
     override fun hashCode(): Int = radius.toBits()
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        var rs: RenderScript? = null
+        val strength = radius.coerceAtLeast(0f)
+        if (strength <= 0f) return input
+        // 复用 RenderScript 实例：RenderScript.create() 会初始化整个 RS 运行时
+        // （加载 native 库、建 context），单次就要几十毫秒。
+        // 原来每张图都 create 一次再 destroy 一次，切歌时当前封面加前后两个邻居
+        // 一共三张，光建上下文就要一两百毫秒，正好压在 Coverflow 的滚动上。
+        val rs = sharedRenderScript(context)
         var inputAllocation: Allocation? = null
         var outputAllocation: Allocation? = null
         var script: ScriptIntrinsicBlur? = null
         try {
-            rs = RenderScript.create(context)
-            val strength = radius.coerceAtLeast(0f)
-            if (strength <= 0f) return input
-
             val maxRadius = 25f
             val scaleFactor = (strength / maxRadius).coerceAtLeast(1f).coerceAtMost(20f)
             val targetBitmap = if (scaleFactor > 1f) {
@@ -175,10 +177,28 @@ class BlurTransformation(
                 intermediate
             }
         } finally {
+            // allocation 和 script 是每次调用的临时对象，照常回收
             script?.destroy()
             outputAllocation?.destroy()
             inputAllocation?.destroy()
-            rs?.destroy()
+            // rs 故意不 destroy：它是跨调用复用的，销毁反而会丢掉已初始化的运行时
+        }
+    }
+
+    private companion object {
+        /**
+         * Coil 的 transform 跑在后台线程，可能并发，所以按线程各留一份。
+         * 线程池通常只有几个线程，内存代价可以忽略。
+         */
+        private val renderScriptByThread = object : ThreadLocal<RenderScript?>() {
+            override fun initialValue(): RenderScript? = null
+        }
+
+        private fun sharedRenderScript(context: Context): RenderScript {
+            renderScriptByThread.get()?.let { return it }
+            return RenderScript.create(context.applicationContext).also {
+                renderScriptByThread.set(it)
+            }
         }
     }
 }

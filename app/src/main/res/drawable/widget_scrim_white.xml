@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  自上向下的白色渐变遮罩（2×2 浅色封面用）。
+  必须带和卡片一致的圆角：这个 View 盖在圆角封面之上，
+  没有圆角就会在底部露出两块方形边，看起来像「圆角下面叠了一层方遮罩」。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="@dimen/widget_background_radius" />
+    <gradient
+        android:angle="270"
+        android:startColor="#00FFFFFF"
+        android:endColor="#D9FFFFFF"
+        android:type="linear" />
+</shape>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 毛玻璃背景色的近似（预览用） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="315"
+        android:startColor="#6E8BF5"
+        android:centerColor="#8A6EF5"
+        android:endColor="#3B2E7A"
+        android:type="linear" />
+</shape>

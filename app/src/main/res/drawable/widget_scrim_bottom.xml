@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  自上向下的深色渐变遮罩（深色封面用）。
+  圆角必须和卡片保持一致，否则会在四角露出方形边。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="@dimen/widget_background_radius" />
+    <gradient
+        android:angle="270"
+        android:startColor="#1A000000"
+        android:endColor="#A6000000"
+        android:type="linear" />
+</shape>
