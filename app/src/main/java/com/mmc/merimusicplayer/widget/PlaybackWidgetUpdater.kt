@@ -75,6 +75,7 @@ internal object PlaybackWidgetUpdater {
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
     private var cachedAppIconArtwork: Bitmap? = null
+    private val installedWidgetIdCache = InstalledWidgetIdCache()
 
     fun updateFromPlaybackService(
         context: Context,
@@ -103,8 +104,8 @@ internal object PlaybackWidgetUpdater {
             return
         }
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        val appWidgetIds = appWidgetManager.getAppWidgetIds(
-            ComponentName(context, MemiPlayerPlaybackWidgetProvider::class.java),
+        val appWidgetIds = installedWidgetIds(
+            context, appWidgetManager, MemiPlayerPlaybackWidgetProvider::class.java,
         )
         if (appWidgetIds.isEmpty()) {
             return
@@ -153,13 +154,24 @@ internal object PlaybackWidgetUpdater {
 
     internal fun hasInstalledWidgets(context: Context): Boolean {
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        return appWidgetManager.getAppWidgetIds(
-            ComponentName(context, MemiPlayerPlaybackWidgetProvider::class.java),
-        ).isNotEmpty() || appWidgetManager.getAppWidgetIds(
-            ComponentName(context, MemiPlayerCompactWidgetProvider::class.java),
-        ).isNotEmpty() || appWidgetManager.getAppWidgetIds(
-            ComponentName(context, MemiPlayerStripWidgetProvider::class.java),
+        return installedWidgetIds(
+            context, appWidgetManager, MemiPlayerPlaybackWidgetProvider::class.java,
+        ).isNotEmpty() || installedWidgetIds(
+            context, appWidgetManager, MemiPlayerCompactWidgetProvider::class.java,
+        ).isNotEmpty() || installedWidgetIds(
+            context, appWidgetManager, MemiPlayerStripWidgetProvider::class.java,
         ).isNotEmpty()
+    }
+
+    internal fun invalidateInstalledWidgetIds(provider: Class<*>) =
+        installedWidgetIdCache.invalidate(provider)
+
+    private fun installedWidgetIds(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        provider: Class<*>,
+    ): IntArray = installedWidgetIdCache.ids(provider) {
+        appWidgetManager.getAppWidgetIds(ComponentName(context, provider))
     }
 
     private fun updateAllInstalledWidgets(
@@ -202,7 +214,7 @@ internal object PlaybackWidgetUpdater {
         state: PlaybackWidgetState,
         visuals: PlaybackWidgetVisuals,
     ) {
-        val ids = appWidgetManager.getAppWidgetIds(ComponentName(context, provider))
+        val ids = installedWidgetIds(context, appWidgetManager, provider)
         updateWidgets(
             context = context,
             appWidgetManager = appWidgetManager,

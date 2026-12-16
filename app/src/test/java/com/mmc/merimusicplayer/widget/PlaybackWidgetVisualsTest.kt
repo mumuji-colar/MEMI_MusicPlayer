@@ -7,7 +7,6 @@ import androidx.core.graphics.get
 import androidx.core.graphics.set
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -28,10 +27,10 @@ class PlaybackWidgetVisualsTest {
         val tall = playbackWidgetBlurSource(artwork, targetWidth = 300, targetHeight = 600)
         val square = playbackWidgetBlurSource(artwork, targetWidth = 480, targetHeight = 480)
 
-        assertEquals(40 to 20, wide.width to wide.height)
-        assertEquals(20 to 40, tall.width to tall.height)
-        assertEquals(40 to 40, square.width to square.height)
-        assertEquals(Color.RED, square[20, 20])
+        assertEquals(96 to 48, wide.width to wide.height)
+        assertEquals(48 to 96, tall.width to tall.height)
+        assertEquals(96 to 96, square.width to square.height)
+        assertEquals(Color.RED, square[48, 48])
         assertEquals(192, artwork.width)
         assertTrue(!artwork.isRecycled)
     }
@@ -107,45 +106,35 @@ class PlaybackWidgetVisualsTest {
     }
 
     @Test
-    fun `artwork is squared down to the widget artwork size and tints the palette`() {
+    fun `artwork is squared down to the widget artwork size and keeps the neutral card palette`() {
         val wideRed = solidBitmap(400, 300, Color.rgb(200, 30, 30))
 
         val visuals = buildPlaybackWidgetVisuals(wideRed)
 
         val compact = visuals.compactArtwork
         assertNotNull(compact)
-        assertEquals(192 to 192, compact!!.width to compact.height)
-        assertEquals(192 to 192, visuals.artwork!!.width to visuals.artwork!!.height)
+        assertEquals(300 to 300, compact!!.width to compact.height)
+        assertEquals(300 to 300, visuals.artwork!!.width to visuals.artwork!!.height)
         assertEquals(96 to 96, visuals.primaryControl!!.width to visuals.primaryControl!!.height)
         assertEquals(0, Color.alpha(visuals.artwork!![0, 0]))
-        val background = visuals.backgroundColor
-        assertTrue(Color.red(background) > Color.green(background))
-        assertNotEquals(buildPlaybackWidgetVisuals(null).backgroundColor, background)
+        // 4×2 现在是「毛玻璃 + 白字」，底色和文字保持中性，不再拿封面主色去染
+        val plain = buildPlaybackWidgetVisuals(null)
+        assertEquals(plain.backgroundColor, visuals.backgroundColor)
+        assertEquals(plain.textPrimary, visuals.textPrimary)
     }
 
     @Test
-    fun `seed sampling ignores transparent pixels and weighs saturated colors`() {
-        val transparent = buildPlaybackWidgetVisuals(solidBitmap(64, 64, Color.TRANSPARENT))
-        val mixed = createBitmap(96, 96).apply {
-            for (x in 0 until width) {
-                for (y in 0 until height) {
-                    this[x, y] = when ((x + y) % 4) {
-                        0 -> Color.BLACK
-                        1 -> Color.WHITE
-                        2 -> Color.TRANSPARENT
-                        else -> Color.rgb(20, 160, 40)
-                    }
-                }
-            }
-        }
+    fun `dark theme uses its own neutral surface and text colors`() {
+        val light = buildPlaybackWidgetVisuals(solidBitmap(64, 64, Color.rgb(20, 160, 40)))
+        val dark = buildPlaybackWidgetVisuals(solidBitmap(64, 64, Color.rgb(20, 160, 40)), isDarkTheme = true)
+        val lightPlain = buildPlaybackWidgetVisuals(null)
+        val darkPlain = buildPlaybackWidgetVisuals(null, isDarkTheme = true)
 
-        val gray = buildPlaybackWidgetVisuals(solidBitmap(64, 64, Color.rgb(112, 112, 112)))
-        val green = buildPlaybackWidgetVisuals(mixed)
-
-        assertEquals(gray.backgroundColor, transparent.backgroundColor)
-        assertEquals(gray.textPrimary, transparent.textPrimary)
-        assertTrue(Color.green(green.backgroundColor) > Color.red(green.backgroundColor))
-        assertTrue(Color.green(green.backgroundColor) > Color.blue(green.backgroundColor))
+        assertEquals(lightPlain.backgroundColor, light.backgroundColor)
+        assertEquals(darkPlain.backgroundColor, dark.backgroundColor)
+        assertEquals(lightPlain.textPrimary, light.textPrimary)
+        assertEquals(darkPlain.textPrimary, dark.textPrimary)
+        assertTrue(luminance(dark.textPrimary) > luminance(light.textPrimary))
     }
 
     private fun solidBitmap(width: Int, height: Int, color: Int): Bitmap =

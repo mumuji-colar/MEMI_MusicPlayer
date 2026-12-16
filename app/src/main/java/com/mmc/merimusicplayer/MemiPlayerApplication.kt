@@ -124,7 +124,7 @@ class MemiPlayerApplication : Application(), WorkConfiguration.Provider {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        LanguageManager.applyLanguage(this)
+        LanguageManager.applyLanguage(this, refreshPlatformLocales = true)
         if (AppProcessClassifier.isMainProcess(
                 currentProcessName = getProcessName(),
                 configuredMainProcessName = applicationInfo.processName,

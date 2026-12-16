@@ -369,7 +369,7 @@ class MainActivity : ComponentActivity() {
     private val refreshRateCheck = Runnable { updateWindowRefreshRate() }
 
     override fun attachBaseContext(newBase: Context) {
-        val localizedContext = LanguageManager.applyLanguage(newBase)
+        val localizedContext = LanguageManager.applyLanguage(newBase, refreshPlatformLocales = true)
         super.attachBaseContext(applyOnePlusHighDensityDisplayCorrection(localizedContext))
     }
 
