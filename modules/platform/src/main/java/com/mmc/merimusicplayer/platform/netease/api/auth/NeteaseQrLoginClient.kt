@@ -1,42 +1,26 @@
 package com.mmc.merimusicplayer.platform.netease.api.auth
 
-import com.mmc.merimusicplayer.platform.netease.api.crypto.NeteaseCrypto
-import com.mmc.merimusicplayer.data.model.netease.auth.NeteaseQrHttpResult
+import com.mmc.merimusicplayer.data.model.netease.auth.NeteaseQrLoginChannel
 import com.mmc.merimusicplayer.data.model.netease.auth.NeteaseQrLoginCheckResult
 import com.mmc.merimusicplayer.data.model.netease.auth.NeteaseQrLoginSession
 import com.mmc.merimusicplayer.data.model.netease.auth.NeteaseYdDeviceSnapshot
 
 import android.content.Context
-import com.mmc.merimusicplayer.network.proxy.DynamicProxySelector
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import com.mmc.merimusicplayer.common.logging.NPLogger
-import com.mmc.merimusicplayer.common.io.readBytesLimited
-import okhttp3.Cookie
-import okhttp3.CookieJar
-import okhttp3.FormBody
-import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.brotli.dec.BrotliInputStream
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
-import java.nio.charset.StandardCharsets
-import java.util.Locale
-import java.util.zip.GZIPInputStream
+import kotlin.time.Duration.Companion.milliseconds
 
-private const val NETEASE_QR_ORIGIN = "https://music.163.com/"
-private const val NETEASE_QR_SCAN_HOST = "music.163.com"
 private const val NETEASE_QR_UNIKEY_PATH = "/weapi/login/qrcode/unikey"
 private const val NETEASE_QR_CHECK_PATH = "/weapi/login/qrcode/client/login"
-private const val NETEASE_ACCOUNT_PATH = "/weapi/w/nuser/account/get"
-private const val NETEASE_REFRESH_TOKEN_HEADER = "x-refresh-token"
 private const val NETEASE_REFRESH_TOKEN_COOKIE = "MUSIC_U"
-private const val NETEASE_QR_LOG_TAG = "NERI-NeteaseQrClient"
-private const val NETEASE_QR_MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
-private const val NETEASE_QR_DESKTOP_UA =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-        "AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/149.0.0.0 Safari/537.36 Edg/149.0.0.0"
+
+/** 等易盾设备令牌的上限，超过就改用不需要它的客户端接口，别让用户对着空白页干等 */
+private const val NETEASE_QR_DEVICE_SNAPSHOT_BUDGET_MS = 20_000L
 
 internal fun buildNeteaseQrAccountParams(csrf: String): Map<String, Any> {
     return linkedMapOf<String, Any>("noCheckToken" to true).apply {
@@ -62,75 +46,126 @@ internal fun mergeNeteaseQrCredentialCookies(
     return merged
 }
 
-class NeteaseQrLoginClient(
-    context: Context
+class NeteaseQrLoginClient internal constructor(
+    private val rootTransport: NeteaseWebLoginTransport,
+    private val deviceSnapshot: suspend () -> NeteaseYdDeviceSnapshot
 ) {
-    private val ydDeviceTokenProvider = NeteaseYdDeviceTokenProvider(context)
-    private val cookieStore: MutableMap<String, MutableList<Cookie>> = mutableMapOf()
-    private val cookieLock = Any()
-    private val http = OkHttpClient.Builder()
-        .cookieJar(object : CookieJar {
-            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-                synchronized(cookieLock) {
-                    cookies.forEach { fresh ->
-                        removeStoredCookie(fresh)
-                        if (fresh.isUsableCookie()) {
-                            cookieStore.getOrPut(fresh.domain) { mutableListOf() }.add(fresh)
-                        }
-                    }
-                }
-            }
+    constructor(context: Context) : this(
+        rootTransport = NeteaseWebLoginTransport(),
+        deviceSnapshot = NeteaseYdDeviceTokenProvider(context).let { provider -> { provider.getSnapshot() } }
+    )
 
-            override fun loadForRequest(url: HttpUrl): List<Cookie> {
-                return synchronized(cookieLock) {
-                    val now = System.currentTimeMillis()
-                    cookieStore.values.forEach { cookies ->
-                        cookies.removeAll { it.expiresAt <= now }
-                    }
-                    cookieStore.values
-                        .asSequence()
-                        .flatMap { it.asSequence() }
-                        .filter { it.expiresAt > now && it.matches(url) }
-                        .toList()
-                }
-            }
-        })
-        .proxySelector(DynamicProxySelector)
-        .build()
+    /**
+     * 一张二维码自己的请求环境。
+     *
+     * 每张码单独一份 Cookie：换码、换接口之后，上一张码还没返回的请求只会写进它自己那份，
+     * 不会混进新码的轮询和账号校验里。[seeded] 是取码时由本端放进去的 Cookie，
+     * 页面重建时只带这一部分走，服务端下发的 Cookie 不跨页面保存
+     */
+    private class Attempt(
+        val transport: NeteaseWebLoginTransport,
+        val seeded: Map<String, String>,
+        val appDevice: NeteaseQrAppDevice? = null
+    )
 
+    private val attempts = LinkedHashMap<String, Attempt>()
+
+    /** 丢掉所有二维码的请求环境；之后再查旧码会按请求失败处理 */
     fun reset() {
-        synchronized(cookieLock) {
-            cookieStore.clear()
-        }
-        NPLogger.d(NETEASE_QR_LOG_TAG, "Reset QR login cookie store")
+        synchronized(attempts) { attempts.clear() }
     }
 
+    /** 页面重建后接着查 [session] 需要带上的 Cookie，只含取码时本端放进去的那些 */
+    fun restorableCookies(session: NeteaseQrLoginSession): Map<String, String> =
+        attemptOf(session)?.seeded.orEmpty().filterKeys { it != NETEASE_REFRESH_TOKEN_COOKIE }
+
+    /**
+     * 页面重建后把 [session] 的请求环境搭回来。
+     * [cookies] 按取码时同样的方式放回去；客户端接口的码缺了设备号就没法接着查，返回 false
+     */
+    fun restoreSession(session: NeteaseQrLoginSession, cookies: Map<String, String>): Boolean {
+        val seeded = cookies.filter { (name, value) ->
+            name in session.seedCookieKeys && name != NETEASE_REFRESH_TOKEN_COOKIE && value.isNotBlank()
+        }
+        val appDevice = when (session.channel) {
+            NeteaseQrLoginChannel.WEB -> null
+            // 客户端接口的码绑在取码时的设备号上，接着查也得用同一个
+            NeteaseQrLoginChannel.APP ->
+                NeteaseQrAppDevice(seeded[NETEASE_QR_APP_DEVICE_COOKIE] ?: return false)
+        }
+        val transport = rootTransport.fork()
+        transport.seedCookieStoreFromSnapshot(seeded)
+        remember(session.key, Attempt(transport, seeded, appDevice))
+        return true
+    }
+
+    private fun attemptOf(session: NeteaseQrLoginSession): Attempt? =
+        synchronized(attempts) { attempts[session.key] }
+
+    private fun remember(key: String, attempt: Attempt) {
+        synchronized(attempts) { attempts[key] = attempt }
+    }
+
+    /**
+     * 先按 [preferred] 的接口生成二维码，不行就换另一套；[excluded] 里的接口不会被换上去。
+     *
+     * 网页端接口要先在 WebView 里跑出易盾设备令牌，网络慢或 WebView 不可用时拿不到；
+     * 没有令牌的码扫了也容易被拒，所以这种情况直接改用不需要令牌的客户端接口。
+     * 某套接口刚被风控拒过时放进 [excluded]，免得另一套取码失败又退回去出一张注定被拒的码
+     */
     @Throws(IOException::class)
-    suspend fun createSession(): NeteaseQrLoginSession {
-        NPLogger.d(NETEASE_QR_LOG_TAG, "Create QR session start")
-        val json = executeWeApiJsonPost(
+    suspend fun createSession(
+        preferred: NeteaseQrLoginChannel = NeteaseQrLoginChannel.WEB,
+        excluded: Set<NeteaseQrLoginChannel> = emptySet()
+    ): NeteaseQrLoginSession {
+        val fallback = preferred.other().takeIf { it !in excluded }
+        NPLogger.d(NETEASE_QR_LOG_TAG, "Create QR session start preferred=$preferred fallback=$fallback")
+        if (fallback == null) {
+            return createSessionOn(preferred, isLastResort = true)
+                ?: throw IOException("Failed to create QR login session")
+        }
+        val first = try {
+            createSessionOn(preferred, isLastResort = false)
+        } catch (error: IOException) {
+            NPLogger.w(NETEASE_QR_LOG_TAG, "Create QR session failed on $preferred, trying $fallback", error)
+            null
+        }
+        return first
+            ?: createSessionOn(fallback, isLastResort = true)
+            ?: throw IOException("Failed to create QR login session")
+    }
+
+    /** 返回 null 表示这套接口现在不适合用（网页端没拿到设备令牌），调用方换另一套 */
+    private suspend fun createSessionOn(
+        channel: NeteaseQrLoginChannel,
+        isLastResort: Boolean
+    ): NeteaseQrLoginSession? = when (channel) {
+        NeteaseQrLoginChannel.WEB -> createWebSession(requireDeviceToken = !isLastResort)
+        NeteaseQrLoginChannel.APP -> createAppSession()
+    }
+
+    private suspend fun createWebSession(requireDeviceToken: Boolean): NeteaseQrLoginSession? {
+        // 令牌最多要等几十秒，先等它再取码，免得二维码还没显示出来就已经耗掉一截有效期
+        val deviceSnapshot = deviceSnapshotOrEmpty()
+        if (requireDeviceToken && deviceSnapshot.token.isBlank()) {
+            NPLogger.w(NETEASE_QR_LOG_TAG, "No ydDevice token, skip the web channel")
+            return null
+        }
+        val transport = rootTransport.fork()
+        val key = transport.executeWeApiPost(
             path = NETEASE_QR_UNIKEY_PATH,
             params = mapOf(
                 "type" to 1,
                 "noCheckToken" to true
             )
-        )
-        val code = json.optInt("code", -1)
-        val key = json.optString("unikey").trim()
-        if (code != 200 || key.isBlank()) {
-            throw IOException(json.readMessage().ifBlank { "Failed to create QR login session, code=$code" })
-        }
-        val deviceSnapshot = runCatching { ydDeviceTokenProvider.getSnapshot() }
-            .onFailure { error ->
-                NPLogger.w(NETEASE_QR_LOG_TAG, "Failed to prepare ydDevice snapshot", error)
-            }
-            .getOrDefault(NeteaseYdDeviceSnapshot())
-        seedCookieStoreFromSnapshot(deviceSnapshot.cookies)
+        ).text.toLoginJson().readUnikey()
+        transport.seedCookieStoreFromSnapshot(deviceSnapshot.cookies)
+        remember(key, Attempt(transport, seeded = deviceSnapshot.cookies))
         val chainId = createLoginChainId(deviceSnapshot.sDeviceId)
         val ydDeviceToken = deviceSnapshot.token
         NPLogger.d(
             NETEASE_QR_LOG_TAG,
-            "Create QR session success key=${key.redactedKey()} chainId=$chainId " +
+            "Create web QR session success key=${key.redactedKey()} chainId=$chainId " +
                 "ydDeviceTokenLength=${ydDeviceToken.length} seedCookieKeys=${deviceSnapshot.cookies.keys}"
         )
         return NeteaseQrLoginSession(
@@ -142,43 +177,86 @@ class NeteaseQrLoginClient(
         )
     }
 
+    private suspend fun deviceSnapshotOrEmpty(): NeteaseYdDeviceSnapshot = try {
+        withTimeoutOrNull(NETEASE_QR_DEVICE_SNAPSHOT_BUDGET_MS.milliseconds) {
+            deviceSnapshot()
+        } ?: NeteaseYdDeviceSnapshot()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        NPLogger.w(NETEASE_QR_LOG_TAG, "Failed to prepare ydDevice snapshot", error)
+        NeteaseYdDeviceSnapshot()
+    }
+
+    private fun createAppSession(): NeteaseQrLoginSession {
+        val device = NeteaseQrAppDevice()
+        val transport = rootTransport.fork()
+        transport.seedCookieStoreFromSnapshot(device.cookies())
+        val raw = transport.executeEApiPost(
+            NETEASE_QR_APP_UNIKEY_PATH,
+            device.unikeyParams(System.currentTimeMillis())
+        ).text
+        val key = raw.toLoginJson().readUnikey()
+        remember(key, Attempt(transport, seeded = device.cookies(), appDevice = device))
+        NPLogger.d(NETEASE_QR_LOG_TAG, "Create app QR session success key=${key.redactedKey()}")
+        return NeteaseQrLoginSession(
+            key = key,
+            chainId = "",
+            ydDeviceToken = "",
+            seedCookieKeys = device.cookies().keys,
+            qrContent = buildNeteaseQrAppLoginUrl(key),
+            channel = NeteaseQrLoginChannel.APP
+        )
+    }
+
     @Throws(IOException::class)
     fun checkLogin(session: NeteaseQrLoginSession): NeteaseQrLoginCheckResult {
         NPLogger.d(
             NETEASE_QR_LOG_TAG,
-            "Poll QR status key=${session.key.redactedKey()} chainId=${session.chainId} " +
-                "ydDeviceTokenLength=${session.ydDeviceToken.length}"
+            "Poll QR status channel=${session.channel} key=${session.key.redactedKey()} " +
+                "chainId=${session.chainId} ydDeviceTokenLength=${session.ydDeviceToken.length}"
         )
-        val result = executeWeApiPost(
-            path = NETEASE_QR_CHECK_PATH,
-            params = mapOf(
-                "type" to 1,
-                "noCheckToken" to true,
-                "key" to session.key,
-                "ydDeviceToken" to session.ydDeviceToken
-            ),
-            headers = mapOf(
-                "x-loginmethod" to "QrCode",
-                "x-login-chain-id" to session.chainId
+        // 只在这张码自己的请求环境里查；环境已经被丢掉说明页面换了新码，这次结果没人要
+        val attempt = attemptOf(session) ?: throw IOException("QR login session is no longer active")
+        val transport = attempt.transport
+        val appDevice = attempt.appDevice
+        val result = when (appDevice) {
+            null -> transport.executeWeApiPost(
+                path = NETEASE_QR_CHECK_PATH,
+                params = mapOf(
+                    "type" to 1,
+                    "noCheckToken" to true,
+                    "key" to session.key,
+                    "ydDeviceToken" to session.ydDeviceToken
+                ),
+                headers = mapOf(
+                    "x-loginmethod" to "QrCode",
+                    "x-login-chain-id" to session.chainId
+                )
             )
-        )
-        val json = JSONObject(result.text)
+            else -> transport.executeEApiPost(
+                NETEASE_QR_APP_CHECK_PATH,
+                appDevice.checkParams(session.key, System.currentTimeMillis())
+            )
+        }
+        val json = result.text.toLoginJson()
         val code = json.optInt("code", -1)
         NPLogger.d(
             NETEASE_QR_LOG_TAG,
             "Poll QR response code=$code message=${json.readMessage()} " +
-                "refreshTokenLength=${result.refreshToken.length} cookieKeys=${currentCookies().keys}"
+                "refreshTokenLength=${result.refreshToken.length} cookieKeys=${transport.currentCookies().keys}"
         )
         if (code == 803) {
-            val verifiedCookies = verifyConfirmedLogin(result.refreshToken)
+            val verifiedCookies = transport.verifyConfirmedLogin(result.refreshToken)
             NPLogger.d(
                 NETEASE_QR_LOG_TAG,
                 "Poll QR confirmed verifiedCookieKeys=${verifiedCookies.keys}"
             )
+            val cookies = verifiedCookies.ifEmpty { transport.currentCookies() }
             return NeteaseQrLoginCheckResult(
                 code = code,
                 message = json.readMessage(),
-                cookies = verifiedCookies.ifEmpty { currentCookies() }
+                cookies = appDevice?.withoutDeviceCookies(cookies) ?: cookies
             )
         }
         return NeteaseQrLoginCheckResult(
@@ -187,202 +265,20 @@ class NeteaseQrLoginClient(
         )
     }
 
-    fun currentCookies(): Map<String, String> {
-        return synchronized(cookieLock) {
-            val result = linkedMapOf<String, String>()
-            cookieStore.values.forEach { cookies ->
-                cookies.forEach { cookie -> result[cookie.name] = cookie.value }
-            }
-            result
-        }
+    /** 被拦截时拿到的可能是一页 HTML，转成 IOException 交给上层按网络抖动处理 */
+    private fun String.toLoginJson(): JSONObject = try {
+        JSONObject(this)
+    } catch (_: JSONException) {
+        throw IOException("NetEase QR login response is not JSON ($length chars)")
     }
 
-    private fun executeWeApiJsonPost(
-        path: String,
-        params: Map<String, Any>,
-        headers: Map<String, String> = emptyMap()
-    ): JSONObject {
-        val raw = executeWeApiPost(path, params, headers).text
-        if (raw.isBlank()) {
-            throw IOException("Empty NetEase QR login response")
+    private fun JSONObject.readUnikey(): String {
+        val code = optInt("code", -1)
+        val key = optString("unikey").trim()
+        if (code != 200 || key.isBlank()) {
+            throw IOException(readMessage().ifBlank { "Failed to create QR login session, code=$code" })
         }
-        return JSONObject(raw)
-    }
-
-    private fun executeWeApiPost(
-        path: String,
-        params: Map<String, Any>,
-        headers: Map<String, String> = emptyMap()
-    ): NeteaseQrHttpResult {
-        NPLogger.d(
-            NETEASE_QR_LOG_TAG,
-            "HTTP POST path=$path params=${params.keys} headers=${headers.keys}"
-        )
-        val url = NETEASE_QR_ORIGIN.toHttpUrl()
-            .newBuilder()
-            .encodedPath(path)
-            .applyCsrfIfNeeded(path, params)
-            .build()
-
-        val encryptedParams = NeteaseCrypto.weApiEncrypt(params)
-        val formBodyBuilder = FormBody.Builder(StandardCharsets.UTF_8)
-        encryptedParams.forEach { (key, value) -> formBodyBuilder.add(key, value) }
-
-        val requestBuilder = Request.Builder()
-            .url(url)
-            .header("Accept", "*/*")
-            .header("Accept-Encoding", "gzip, br")
-            .header("Accept-Language", "zh-CN,zh-Hans;q=0.9")
-            .header("Cache-Control", "no-cache")
-            .header("Pragma", "no-cache")
-            .header("Referer", NETEASE_QR_ORIGIN)
-            .header("Origin", NETEASE_QR_ORIGIN.removeSuffix("/"))
-            .header("User-Agent", NETEASE_QR_DESKTOP_UA)
-            .header("x-os", "web")
-            .header("x-channelsource", "undefined")
-            .header("nm-gcore-status", "1")
-            .post(formBodyBuilder.build())
-        headers.forEach { (key, value) -> requestBuilder.header(key, value) }
-
-        http.newCall(requestBuilder.build()).execute().use { response ->
-            val text = response.readBodyText()
-            NPLogger.d(
-                NETEASE_QR_LOG_TAG,
-                "HTTP POST done path=$path status=${response.code} " +
-                    "refreshTokenLength=${response.header(NETEASE_REFRESH_TOKEN_HEADER).orEmpty().length} " +
-                    "bodyPreview=${text.compactForLog()}"
-            )
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code}: $text")
-            }
-            return NeteaseQrHttpResult(
-                text = text,
-                refreshToken = response.header(NETEASE_REFRESH_TOKEN_HEADER).orEmpty()
-            )
-        }
-    }
-
-    private fun verifyAccountIfPossible(): Map<String, String> {
-        val snapshot = currentCookies()
-        val csrf = snapshot["__csrf"].orEmpty()
-        NPLogger.d(
-            NETEASE_QR_LOG_TAG,
-            "Verify account start csrfPresent=${csrf.isNotBlank()} cookieKeys=${snapshot.keys}"
-        )
-        val params = buildNeteaseQrAccountParams(csrf)
-        return runCatching {
-            val json = executeWeApiJsonPost(NETEASE_ACCOUNT_PATH, params)
-            val hasAccount = json.optJSONObject("account") != null || json.optJSONObject("profile") != null
-            NPLogger.d(
-                NETEASE_QR_LOG_TAG,
-                "Verify account result code=${json.optInt("code", -1)} hasAccount=$hasAccount " +
-                    "cookieKeys=${currentCookies().keys}"
-            )
-            if (json.optInt("code", -1) == 200 && hasAccount) {
-                currentCookies()
-            } else {
-                emptyMap()
-            }
-        }.onFailure { error ->
-            NPLogger.w(NETEASE_QR_LOG_TAG, "Verify account failed", error)
-        }.getOrDefault(emptyMap())
-    }
-
-    private fun verifyConfirmedLogin(refreshToken: String): Map<String, String> {
-        NPLogger.d(
-            NETEASE_QR_LOG_TAG,
-            "Verify confirmed login start refreshTokenLength=${refreshToken.length} " +
-                "cookieKeys=${currentCookies().keys}"
-        )
-        val directCookies = verifyAccountIfPossible()
-        if (directCookies.isNotEmpty()) {
-            NPLogger.d(NETEASE_QR_LOG_TAG, "Verify confirmed login succeeded with direct cookies")
-            return directCookies
-        }
-
-        val credentialCookies = mergeNeteaseQrCredentialCookies(currentCookies(), refreshToken)
-        if (credentialCookies[NETEASE_REFRESH_TOKEN_COOKIE].isNullOrBlank()) {
-            NPLogger.d(
-                NETEASE_QR_LOG_TAG,
-                "Verify confirmed login stop because no refresh credential is available"
-            )
-            return emptyMap()
-        }
-
-        seedCookieStoreFromSnapshot(credentialCookies)
-        val refreshedCookies = verifyAccountIfPossible()
-        if (refreshedCookies.isNotEmpty()) {
-            NPLogger.d(NETEASE_QR_LOG_TAG, "Verify confirmed login succeeded after refresh token fallback")
-            return refreshedCookies
-        }
-        NPLogger.d(
-            NETEASE_QR_LOG_TAG,
-            "Verify confirmed login keeps QR credential after best-effort account check failed"
-        )
-        return credentialCookies
-    }
-
-    private fun HttpUrl.Builder.applyCsrfIfNeeded(
-        path: String,
-        params: Map<String, Any>
-    ): HttpUrl.Builder {
-        if (path != NETEASE_ACCOUNT_PATH) {
-            return this
-        }
-        val csrf = params["csrf_token"]?.toString().orEmpty()
-        if (csrf.isNotBlank()) {
-            addQueryParameter("csrf_token", csrf)
-        }
-        return this
-    }
-
-    private fun okhttp3.Response.readBodyText(): String {
-        val responseBody = body
-        val encoding = header("Content-Encoding")?.lowercase(Locale.getDefault())
-        val bytes = when (encoding) {
-            "br" -> BrotliInputStream(responseBody.byteStream()).use { it.readBytesLimited(NETEASE_QR_MAX_RESPONSE_BYTES) }
-            "gzip" -> GZIPInputStream(responseBody.byteStream()).use { it.readBytesLimited(NETEASE_QR_MAX_RESPONSE_BYTES) }
-            else -> responseBody.byteStream().use { it.readBytesLimited(NETEASE_QR_MAX_RESPONSE_BYTES) }
-        }
-        return String(bytes, StandardCharsets.UTF_8)
-    }
-
-    private fun seedCookieStoreFromSnapshot(cookies: Map<String, String>) {
-        if (cookies.isEmpty()) {
-            NPLogger.d(NETEASE_QR_LOG_TAG, "No WebView cookies available for QR seed")
-            return
-        }
-        synchronized(cookieLock) {
-            val hostCookies = cookieStore.getOrPut(NETEASE_QR_SCAN_HOST) { mutableListOf() }
-            cookies.forEach { (name, value) ->
-                if (name.isBlank() || value.isBlank()) {
-                    return@forEach
-                }
-                val cookie = Cookie.Builder()
-                    .name(name)
-                    .value(value)
-                    .domain(NETEASE_QR_SCAN_HOST)
-                    .path("/")
-                    .build()
-                hostCookies.removeAll { it.sameCookieIdentity(cookie) }
-                hostCookies.add(cookie)
-            }
-        }
-        NPLogger.d(NETEASE_QR_LOG_TAG, "Seeded QR cookie store keys=${cookies.keys}")
-    }
-
-    private fun removeStoredCookie(cookie: Cookie) {
-        cookieStore.values.forEach { cookies ->
-            cookies.removeAll { it.sameCookieIdentity(cookie) }
-        }
-    }
-
-    private fun Cookie.isUsableCookie(): Boolean {
-        return value.isNotBlank() && expiresAt > System.currentTimeMillis()
-    }
-
-    private fun Cookie.sameCookieIdentity(other: Cookie): Boolean {
-        return name == other.name && domain == other.domain && path == other.path
+        return key
     }
 
     private fun createLoginChainId(sDeviceId: String): String {
@@ -411,16 +307,6 @@ class NeteaseQrLoginClient(
 
     private fun JSONObject.readMessage(): String {
         return optString("message").ifBlank { optString("msg") }
-    }
-
-    private fun String.compactForLog(maxLength: Int = 200): String {
-        val compact = replace('\r', ' ')
-            .replace('\n', ' ')
-            .trim()
-        if (compact.length <= maxLength) {
-            return compact
-        }
-        return compact.take(maxLength) + "..."
     }
 
     private fun String.redactedKey(): String {
