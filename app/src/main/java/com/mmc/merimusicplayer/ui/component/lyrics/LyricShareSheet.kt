@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -160,6 +161,7 @@ fun LyricShareSheet(
     val selectedCharCount = selectedText.length
     val coverUrl = rememberSongDisplayCoverUrl(song)
     var isSharingCard by remember { mutableStateOf(false) }
+    var isSharingWallpaper by remember { mutableStateOf(false) }
 
     LaunchedEffect(shareableLyrics, initialKey) {
         if (shareableLyrics.isEmpty()) {
@@ -241,6 +243,7 @@ fun LyricShareSheet(
             LyricShareActions(
                 enabled = selectedText.isNotBlank(),
                 cardInProgress = isSharingCard,
+                wallpaperInProgress = isSharingWallpaper,
                 onCopy = {
                     scope.launch {
                         clipboard.setClipEntry(
@@ -281,6 +284,30 @@ fun LyricShareSheet(
                                 onDismiss()
                             }
                             isSharingCard = false
+                        }
+                    }
+                },
+                onShareWallpaper = {
+                    if (!isSharingWallpaper) {
+                        isSharingWallpaper = true
+                        scope.launch {
+                            val result = runCatching {
+                                createAndShareLyricWallpaper(
+                                    context = context,
+                                    song = song,
+                                    coverUrl = coverUrl,
+                                    lyrics = selectedLines,
+                                    queue = queue
+                                )
+                            }
+                            result.onFailure {
+                                onShowMessage(
+                                    composeResources.getString(CoreCommonR.string.lyric_share_card_failed)
+                                )
+                            }.onSuccess {
+                                onDismiss()
+                            }
+                            isSharingWallpaper = false
                         }
                     }
                 }
@@ -398,9 +425,11 @@ private fun LyricShareLine(
 private fun LyricShareActions(
     enabled: Boolean,
     cardInProgress: Boolean,
+    wallpaperInProgress: Boolean,
     onCopy: () -> Unit,
     onShareSong: () -> Unit,
-    onShareCard: () -> Unit
+    onShareCard: () -> Unit,
+    onShareWallpaper: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -433,6 +462,16 @@ private fun LyricShareActions(
             Icon(
                 Icons.Outlined.Wallpaper,
                 contentDescription = stringResource(CoreCommonR.string.lyric_share_card)
+            )
+        }
+        FilledTonalButton(
+            onClick = onShareWallpaper,
+            enabled = enabled && !wallpaperInProgress,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                Icons.Outlined.Image,
+                contentDescription = stringResource(CoreCommonR.string.lyric_share_wallpaper)
             )
         }
     }
@@ -569,6 +608,106 @@ private suspend fun createAndShareLyricCard(
         clipData = ClipData.newUri(context.contentResolver, file.name, uri)
     }
     context.startActivityOrShowUnavailable(Intent.createChooser(sendIntent, null))
+}
+
+private const val LyricWallpaperWidthPx = 1080
+private const val LyricWallpaperHeightPx = 1920
+
+private suspend fun createAndShareLyricWallpaper(
+    context: Context,
+    song: SongItem,
+    coverUrl: String?,
+    lyrics: List<LyricEntry>,
+    queue: List<SongItem>
+) {
+    val appContext = context.applicationContext
+    val file = withContext(Dispatchers.IO) {
+        var coverBitmap: Bitmap? = null
+        var appIconBitmap: Bitmap? = null
+        try {
+            coverBitmap = loadCoverBitmap(appContext, coverUrl)
+            appIconBitmap = loadAppIconBitmap(appContext)
+            val bitmap = drawLyricWallpaper(
+                song = song,
+                lyricsText = lyrics.joinToString(separator = "\n") { it.text },
+                coverBitmap = coverBitmap,
+                appIconBitmap = appIconBitmap
+            )
+            try {
+                saveLyricShareCard(appContext, bitmap, song)
+            } finally {
+                recycleBitmap(bitmap)
+            }
+        } finally {
+            recycleBitmap(coverBitmap)
+            recycleBitmap(appIconBitmap)
+        }
+    }
+    val uri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file
+    )
+    val shareText = buildLyricCardShareText(song, queue)
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TEXT, shareText)
+        putExtra(Intent.EXTRA_TITLE, song.displayName())
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        clipData = ClipData.newUri(context.contentResolver, file.name, uri)
+    }
+    context.startActivityOrShowUnavailable(Intent.createChooser(sendIntent, null))
+}
+
+/** 1080×1920 竖屏歌词壁纸：毛玻璃封面铺满 + 大字歌词 + 底部歌曲信息 */
+private fun drawLyricWallpaper(
+    song: SongItem,
+    lyricsText: String,
+    coverBitmap: Bitmap?,
+    appIconBitmap: Bitmap?
+): Bitmap {
+    val width = LyricWallpaperWidthPx.toFloat()
+    val height = LyricWallpaperHeightPx.toFloat()
+    val padding = 96f
+    val bottomBarHeight = 300f
+    val bottomBarTop = height - bottomBarHeight
+    val lyricsTop = 430f
+    val lyricsMaxHeight = (bottomBarTop - lyricsTop - 80f).roundToInt()
+    val lyricsLayout = buildLyricCardLayout(
+        text = lyricsText,
+        width = (width - padding * 2).roundToInt(),
+        maxHeight = lyricsMaxHeight
+    )
+
+    val bitmap = createBitmap(LyricWallpaperWidthPx, LyricWallpaperHeightPx)
+    return try {
+        val canvas = Canvas(bitmap)
+        val rect = RectF(0f, 0f, width, height)
+        drawLyricCardBackground(canvas, rect, coverBitmap)
+        drawLyricCardBrand(canvas, padding, appIconBitmap)
+        canvas.withTranslation(padding, lyricsTop) {
+            lyricsLayout.draw(this)
+        }
+        drawBlurredBottomBackdrop(
+            canvas = canvas,
+            sourceBitmap = bitmap,
+            top = bottomBarTop,
+            height = bottomBarHeight
+        )
+        drawSongInfoBar(
+            canvas = canvas,
+            song = song,
+            coverBitmap = coverBitmap,
+            top = bottomBarTop,
+            height = bottomBarHeight,
+            padding = padding
+        )
+        bitmap
+    } catch (error: Throwable) {
+        recycleBitmap(bitmap)
+        throw error
+    }
 }
 
 private suspend fun loadCoverBitmap(context: Context, coverUrl: String?): Bitmap? {

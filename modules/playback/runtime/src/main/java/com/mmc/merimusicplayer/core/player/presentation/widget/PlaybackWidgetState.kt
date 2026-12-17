@@ -26,6 +26,8 @@ data class PlaybackWidgetState(
     val coverId: String = "",
     val artworkPending: Boolean = false,
     val showPauseAction: Boolean = isPlaying,
+    /** 当前歌词行；歌词小组件和翻面模式使用，空串表示暂无歌词 */
+    val lyricLine: String = "",
 ) {
     companion object {
         fun idle(context: Context): PlaybackWidgetState {
@@ -64,6 +66,7 @@ fun buildPlaybackWidgetState(
     coverId: String = "",
     artworkPending: Boolean = false,
     showPauseAction: Boolean = isPlaying,
+    lyricLine: String = "",
 ): PlaybackWidgetState {
     val bucketedPositionMs = playbackWidgetBucketedPositionMs(
         positionMs = positionMs,
@@ -91,6 +94,7 @@ fun buildPlaybackWidgetState(
         coverId = coverId,
         artworkPending = artworkPending,
         showPauseAction = showPauseAction,
+        lyricLine = lyricLine,
     )
 }
 
@@ -114,7 +118,8 @@ fun playbackWidgetPresentationChanged(
 }
 
 private fun PlaybackWidgetState.presentationKey(): PlaybackWidgetState =
-    copy(positionMs = 0L, elapsedText = "", progress = 0)
+    // 歌词行变化走局部文本更新，不触发整张卡片（含底图）重建
+    copy(positionMs = 0L, elapsedText = "", progress = 0, lyricLine = "")
 
 fun shouldPartiallyUpdatePlaybackWidgetProgress(
     previous: PlaybackWidgetState?,

@@ -127,6 +127,7 @@ internal class ServiceWidgetInputs(
     val floatingLyricsEnabled: Boolean,
     val artwork: PlaybackArtworkSnapshot,
     val labels: ServiceWidgetLabels,
+    val lyricLine: String = "",
 )
 
 internal fun servicePlaybackWidgetState(input: ServiceWidgetInputs): PlaybackWidgetState {
@@ -150,6 +151,7 @@ internal fun servicePlaybackWidgetState(input: ServiceWidgetInputs): PlaybackWid
         artworkPending = input.artwork.pending,
         showPauseAction = playing || (input.buffering && input.playbackControlPlaying) ||
             (fallback && input.roomPlaying),
+        lyricLine = input.lyricLine,
     )
 }
 

@@ -28,4 +28,12 @@
     <string name="stats_song_first_played">First played</string>
     <string name="stats_song_total_listen">Total listened</string>
     <string name="stats_song_play_count_label">Play count</string>
+    <string name="stats_listening_card_title">Listening card</string>
+    <string name="stats_listening_card_subtitle">This month</string>
+    <string name="stats_listening_card_listen_time">Listening time</string>
+    <string name="stats_listening_card_play_count">Plays</string>
+    <string name="stats_listening_card_track_count">Tracks</string>
+    <string name="stats_listening_card_top_tracks">Top tracks this month</string>
+    <string name="stats_listening_card_empty">Not enough listening data this month</string>
+    <string name="stats_listening_card_action">Share listening card</string>
 </resources>

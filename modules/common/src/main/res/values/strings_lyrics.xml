@@ -32,6 +32,7 @@
     <string name="lyric_share_copy_lyrics">复制歌词</string>
     <string name="lyric_share_song">分享歌曲</string>
     <string name="lyric_share_card">歌词卡片</string>
+    <string name="lyric_share_wallpaper">歌词壁纸</string>
     <string name="lyric_share_card_failed">歌词卡片生成失败</string>
     <string name="lyrics_previous">上一首</string>
     <string name="lyrics_pause">暂停</string>

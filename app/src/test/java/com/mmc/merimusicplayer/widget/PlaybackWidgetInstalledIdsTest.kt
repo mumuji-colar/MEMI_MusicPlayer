@@ -124,6 +124,7 @@ class PlaybackWidgetInstalledIdsTest {
             MemiPlayerPlaybackWidgetProvider::class.java,
             MemiPlayerStripWidgetProvider::class.java,
             MemiPlayerCompactWidgetProvider::class.java,
+            MemiPlayerLyricWidgetProvider::class.java,
         )
     }
 }

@@ -120,6 +120,7 @@ import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.SettingsLyricsA
 import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationBackgroundCard
 import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationControlsCard
 import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
+import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.SettingsWidgetStyleCard
 import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationPlaybackInfoCard
 import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationStartCard
 import com.mmc.merimusicplayer.ui.screen.tab.settings.appearance.ThemeAutoModeListItem
@@ -606,6 +607,9 @@ internal fun SettingsScreen(
                                     highlightPulse = settingsHighlightPulse,
                                     onHighlightFinished = onSettingsHighlightFinished
                                 )
+                            }
+                            item(key = "Personalization:widget:0") {
+                                SettingsWidgetStyleCard()
                             }
                         },
 

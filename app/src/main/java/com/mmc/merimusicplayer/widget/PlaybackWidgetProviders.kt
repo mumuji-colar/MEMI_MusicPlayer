@@ -11,12 +11,19 @@ import com.mmc.merimusicplayer.core.player.service.AudioPlayerService
 
 internal const val ACTION_PLAYBACK_WIDGET_CONTROL =
     "com.mmc.merimusicplayer.widget.action.PLAYBACK_CONTROL"
+internal const val ACTION_PLAYBACK_WIDGET_FLIP =
+    "com.mmc.merimusicplayer.widget.action.FLIP"
 internal const val EXTRA_PLAYBACK_WIDGET_SERVICE_ACTION = "playback_widget_service_action"
 
 abstract class MemiPlayerBaseWidgetProvider(
     @LayoutRes private val layoutRes: Int,
 ) : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_PLAYBACK_WIDGET_FLIP) {
+            PlaybackWidgetPreferences.setFlipped(context, !PlaybackWidgetPreferences.isFlipped(context))
+            PlaybackWidgetUpdater.refreshForConfigurationChange(context)
+            return
+        }
         if (intent.action == ACTION_PLAYBACK_WIDGET_CONTROL) {
             val serviceAction = intent.getStringExtra(EXTRA_PLAYBACK_WIDGET_SERVICE_ACTION)
                 ?: return
@@ -25,6 +32,7 @@ abstract class MemiPlayerBaseWidgetProvider(
         }
         // 其余广播都来自小部件的增删、恢复、改尺寸或应用升级，已放置的 id 可能已经变了
         PlaybackWidgetUpdater.invalidateInstalledWidgetIds(javaClass)
+        PlaybackWidgetUpdater.updateLyricSurfaceDemand(context)
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             refreshWidgets(
@@ -98,4 +106,8 @@ class MemiPlayerCompactWidgetProvider : MemiPlayerBaseWidgetProvider(
 
 class MemiPlayerStripWidgetProvider : MemiPlayerBaseWidgetProvider(
     R.layout.widget_playback_4x1,
+)
+
+class MemiPlayerLyricWidgetProvider : MemiPlayerBaseWidgetProvider(
+    R.layout.widget_playback_lyric,
 )

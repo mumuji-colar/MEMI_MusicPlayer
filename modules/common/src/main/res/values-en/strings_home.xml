@@ -38,6 +38,15 @@
     <string name="home_title_brand_call">Hey, MemiPlayer</string>
     <string name="home_all_cards_hidden">All home cards are hidden. Re-enable them in Settings.</string>
     <string name="home_offline_no_continue">Offline mode only shows Continue Playing. Nothing is available yet.</string>
+    <string name="home_on_this_day_title">On this day</string>
+    <string name="home_scene_title">Scene playlists</string>
+    <string name="home_scene_subtitle">One tap to build a queue for right now</string>
+    <string name="home_scene_commute">30 min commute</string>
+    <string name="home_scene_no_repeat">No repeats</string>
+    <string name="home_scene_deep_night">Late night long</string>
+    <string name="home_on_this_day_subtitle">On this day in previous years you played %1$d songs</string>
+    <string name="home_on_this_day_play">Play %1$d songs</string>
+    <string name="home_on_this_day_loading">Looking back at this day…</string>
     <string name="offline_mode_title">Offline Mode</string>
     <string name="offline_mode_bottom_hint">Currently in offline mode</string>
     <!-- Home: Bilibili music modules -->

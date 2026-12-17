@@ -2,6 +2,7 @@ package com.mmc.merimusicplayer.core.player.service.presentation
 
 import com.mmc.merimusicplayer.data.identity.stableKey
 
+import com.mmc.merimusicplayer.core.player.PlayerManager
 import com.mmc.merimusicplayer.core.player.service.AudioPlayerService
 import com.mmc.merimusicplayer.core.player.service.artwork.PlaybackArtworkOwner
 import com.mmc.merimusicplayer.core.player.service.artwork.PlaybackArtworkSnapshot
@@ -590,6 +591,7 @@ internal class PlaybackServicePresentationOwner(
             floatingLyricsEnabled = floatingLyricsEnabled,
             artwork = artwork.snapshotFor(song),
             labels = port.widgetLabels(),
+            lyricLine = PlayerManager.externalBluetoothLyricLineFlow.value.orEmpty(),
         ))
     }
 

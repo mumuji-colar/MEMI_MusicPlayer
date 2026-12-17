@@ -11,6 +11,16 @@
     <string name="player_repeat">循环</string>
     <string name="player_now_playing">正在播放</string>
     <string name="widget_playback_4x1_label">横条播放器</string>
+    <string name="widget_playback_lyric_label">歌词横条</string>
+    <string name="widget_playback_lyric_description">在桌面显示当前歌词行，一行歌名与播放键</string>
+    <string name="settings_widget_style_section">桌面小组件</string>
+    <string name="settings_widget_style_section_desc">选择小组件外观风格；点小组件上的歌名可翻面查看歌词</string>
+    <string name="settings_widget_style_frosted">毛玻璃</string>
+    <string name="settings_widget_style_frosted_desc">封面模糊作底，跟随封面色彩</string>
+    <string name="settings_widget_style_light">纯白卡片</string>
+    <string name="settings_widget_style_light_desc">干净的白底黑字</string>
+    <string name="settings_widget_style_dark">纯黑 OLED</string>
+    <string name="settings_widget_style_dark_desc">纯黑底白字，省电且对比强</string>
     <string name="widget_playback_4x1_description">一行容纳封面、歌曲信息和播放控制，跟随封面动态取色</string>
     <string name="widget_playback_4x2_label">播放器</string>
     <string name="widget_playback_2x2_label">迷你播放器</string>

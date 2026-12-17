@@ -32,6 +32,7 @@
     <string name="lyric_share_copy_lyrics">Copy Lyrics</string>
     <string name="lyric_share_song">Share Song</string>
     <string name="lyric_share_card">Lyric Card</string>
+    <string name="lyric_share_wallpaper">Lyric wallpaper</string>
     <string name="lyric_share_card_failed">Unable to create lyric card</string>
     <string name="lyrics_previous">Previous</string>
     <string name="lyrics_pause">Pause</string>

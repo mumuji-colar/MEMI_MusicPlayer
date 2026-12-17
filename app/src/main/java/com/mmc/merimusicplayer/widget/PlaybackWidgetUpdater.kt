@@ -1,5 +1,7 @@
 package com.mmc.merimusicplayer.widget
 
+import com.mmc.merimusicplayer.core.player.PlayerManager
+import com.mmc.merimusicplayer.core.player.lyrics.setWidgetLyricSurfaceRequested
 import com.mmc.merimusicplayer.core.player.presentation.widget.shouldRetainPlaybackWidgetVisuals
 import com.mmc.merimusicplayer.core.player.presentation.widget.shouldUseCachedPlaybackWidgetArtwork
 import com.mmc.merimusicplayer.core.player.presentation.widget.PlaybackWidgetState
@@ -51,6 +53,7 @@ internal object PlaybackWidgetUpdater {
     private const val KEY_CAN_TOGGLE_FAVORITE = "can_toggle_favorite"
     private const val KEY_FLOATING_LYRICS_ENABLED = "floating_lyrics_enabled"
     private const val KEY_ARTWORK_READY = "artwork_ready"
+    private const val KEY_LYRIC_LINE = "lyric_line"
     private const val ARTWORK_FILE_NAME = "playback_widget_artwork.png"
     private const val ARTWORK_TEMP_FILE_NAME = "playback_widget_artwork.tmp"
     /** 落盘缓存尺寸上限，和显示用的 512px 分开 */
@@ -71,6 +74,7 @@ internal object PlaybackWidgetUpdater {
     private const val REQUEST_NEXT = 6103
     private const val REQUEST_FAVORITE = 6104
     private const val REQUEST_FLOATING_LYRICS = 6105
+    private const val REQUEST_FLIP = 6106
     private var lastArtworkInput: Bitmap? = null
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
@@ -104,33 +108,78 @@ internal object PlaybackWidgetUpdater {
             return
         }
         val appWidgetManager = AppWidgetManager.getInstance(context)
-        val appWidgetIds = installedWidgetIds(
-            context, appWidgetManager, MemiPlayerPlaybackWidgetProvider::class.java,
+        val providers = listOf(
+            Triple(MemiPlayerPlaybackWidgetProvider::class.java, R.layout.widget_playback_4x2, true),
+            Triple(MemiPlayerStripWidgetProvider::class.java, R.layout.widget_playback_4x1, false),
+            Triple(MemiPlayerCompactWidgetProvider::class.java, R.layout.widget_playback_2x2, false),
+            Triple(MemiPlayerLyricWidgetProvider::class.java, R.layout.widget_playback_lyric, false),
         )
-        if (appWidgetIds.isEmpty()) {
-            return
-        }
         try {
-            appWidgetIds.forEach { id ->
-                val sizes = playbackWidgetSizeVariantsFromOptions(
-                    appWidgetManager.getAppWidgetOptions(id), hasProgress = true,
-                )
-                if (sizes.size > 1 || lastDarkTheme != isDarkTheme(context)) {
-                    // the host merges only root actions for partial RemoteViews updates
-                    updateWidgetGroup(
-                        context, appWidgetManager, intArrayOf(id), R.layout.widget_playback_4x2,
-                        state, prepareVisuals(context, state, null), sizes,
+            providers.forEach { (provider, providerLayoutRes, hasProgress) ->
+                val appWidgetIds = installedWidgetIds(context, appWidgetManager, provider)
+                appWidgetIds.forEach { id ->
+                    val sizes = playbackWidgetSizeVariantsFromOptions(
+                        appWidgetManager.getAppWidgetOptions(id), hasProgress = hasProgress,
                     )
-                } else {
-                    val views = buildPlaybackWidgetProgressRemoteViews(
-                        context, resolvePlaybackWidgetLayoutRes(R.layout.widget_playback_4x2, sizes.first()), state,
-                    )
-                    appWidgetManager.partiallyUpdateAppWidget(id, views)
+                    val resolvedLayoutRes = resolvePlaybackWidgetLayoutRes(providerLayoutRes, sizes.first())
+                    if (hasProgress) {
+                        if (sizes.size > 1 || lastDarkTheme != isDarkTheme(context)) {
+                            // the host merges only root actions for partial RemoteViews updates
+                            updateWidgetGroup(
+                                context, appWidgetManager, intArrayOf(id), R.layout.widget_playback_4x2,
+                                state, prepareVisuals(context, state, null), sizes,
+                            )
+                        } else {
+                            val views = buildPlaybackWidgetProgressRemoteViews(
+                                context, resolvedLayoutRes, state,
+                            )
+                            appWidgetManager.partiallyUpdateAppWidget(id, views)
+                        }
+                    }
+                    // 歌词组件或翻面显示歌词时，只局部刷新文案，不重建底图
+                    if (resolvedLayoutRes == R.layout.widget_playback_lyric ||
+                        PlaybackWidgetPreferences.isFlipped(context)
+                    ) {
+                        val textViews = buildPlaybackWidgetTextPartialRemoteViews(context, resolvedLayoutRes, state)
+                        appWidgetManager.partiallyUpdateAppWidget(id, textViews)
+                    }
                 }
             }
         } catch (error: RuntimeException) {
             NPLogger.w("NERI-Widget", "Widget progress update failed", error)
         }
+    }
+
+    internal fun buildPlaybackWidgetTextPartialRemoteViews(
+        context: Context,
+        @LayoutRes layoutRes: Int,
+        state: PlaybackWidgetState,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, layoutRes)
+        val (displayTitle, displaySubtitle) = widgetDisplayTexts(context, layoutRes, state)
+        views.setTextViewText(R.id.widget_title, displayTitle)
+        views.setTextViewText(R.id.widget_subtitle, displaySubtitle)
+        return views
+    }
+
+    /** 小组件上要显示的标题/副标题：歌词组件或翻面时显示当前歌词行 + 歌曲信息 */
+    private fun widgetDisplayTexts(
+        context: Context,
+        @LayoutRes layoutRes: Int,
+        state: PlaybackWidgetState,
+    ): Pair<String, String> {
+        val lyricLayout = layoutRes == R.layout.widget_playback_lyric
+        val showLyric = lyricLayout || PlaybackWidgetPreferences.isFlipped(context)
+        if (showLyric && state.hasSong) {
+            val lyric = state.lyricLine.trim()
+            if (lyric.isNotEmpty()) {
+                val songInfo = listOf(state.title, state.subtitle)
+                    .filter(String::isNotBlank)
+                    .joinToString(" · ")
+                return lyric to songInfo
+            }
+        }
+        return state.title to state.subtitle
     }
 
     fun updateStoredWidgets(
@@ -153,6 +202,19 @@ internal object PlaybackWidgetUpdater {
     }
 
     internal fun hasInstalledWidgets(context: Context): Boolean {
+        val installed = hasInstalledWidgetsCached(context)
+        // 桌面上有小组件时保持歌词行可用（歌词组件与翻面显示歌词都需要）
+        runCatching { PlayerManager.setWidgetLyricSurfaceRequested(installed) }
+        return installed
+    }
+
+    /** 小组件增删后调用：重新确认是否还需要播放器继续计算歌词行 */
+    internal fun updateLyricSurfaceDemand(context: Context) {
+        val installed = hasInstalledWidgetsCached(context)
+        runCatching { PlayerManager.setWidgetLyricSurfaceRequested(installed) }
+    }
+
+    private fun hasInstalledWidgetsCached(context: Context): Boolean {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         return installedWidgetIds(
             context, appWidgetManager, MemiPlayerPlaybackWidgetProvider::class.java,
@@ -160,6 +222,8 @@ internal object PlaybackWidgetUpdater {
             context, appWidgetManager, MemiPlayerCompactWidgetProvider::class.java,
         ).isNotEmpty() || installedWidgetIds(
             context, appWidgetManager, MemiPlayerStripWidgetProvider::class.java,
+        ).isNotEmpty() || installedWidgetIds(
+            context, appWidgetManager, MemiPlayerLyricWidgetProvider::class.java,
         ).isNotEmpty()
     }
 
@@ -201,6 +265,14 @@ internal object PlaybackWidgetUpdater {
             appWidgetManager = appWidgetManager,
             provider = MemiPlayerCompactWidgetProvider::class.java,
             layoutRes = R.layout.widget_playback_2x2,
+            state = state,
+            visuals = visuals,
+        )
+        updateProvider(
+            context = context,
+            appWidgetManager = appWidgetManager,
+            provider = MemiPlayerLyricWidgetProvider::class.java,
+            layoutRes = R.layout.widget_playback_lyric,
             state = state,
             visuals = visuals,
         )
@@ -318,10 +390,12 @@ internal object PlaybackWidgetUpdater {
         val controlReceiver = when (layoutRes) {
             R.layout.widget_playback_4x1 -> MemiPlayerStripWidgetProvider::class.java
             R.layout.widget_playback_2x2 -> MemiPlayerCompactWidgetProvider::class.java
+            R.layout.widget_playback_lyric -> MemiPlayerLyricWidgetProvider::class.java
             else -> MemiPlayerPlaybackWidgetProvider::class.java
         }
-        views.setTextViewText(R.id.widget_title, state.title)
-        views.setTextViewText(R.id.widget_subtitle, state.subtitle)
+        val (displayTitle, displaySubtitle) = widgetDisplayTexts(context, resolvedLayoutRes, state)
+        views.setTextViewText(R.id.widget_title, displayTitle)
+        views.setTextViewText(R.id.widget_subtitle, displaySubtitle)
         views.setTextViewText(R.id.widget_status, state.status)
         if (hasProgress) {
             applyPlaybackWidgetProgress(views, state)
@@ -346,13 +420,16 @@ internal object PlaybackWidgetUpdater {
         val cornerRadiusDp = context.resources.getDimension(R.dimen.widget_background_radius) /
             context.resources.displayMetrics.density
         val density = context.resources.displayMetrics.density
-        val strip = resolvedLayoutRes == R.layout.widget_playback_4x1
+        val strip = resolvedLayoutRes == R.layout.widget_playback_4x1 ||
+            resolvedLayoutRes == R.layout.widget_playback_lyric
         views.setInt(R.id.widget_root, "setBackgroundColor", android.graphics.Color.TRANSPARENT)
         views.setViewVisibility(R.id.widget_fallback_background, android.view.View.GONE)
 
         when {
             // ═══ 2×2：封面铺满整格 + 自适应遮罩 + 自适应文字 ═══
             compact -> {
+                // 从纯色样式切回毛玻璃时，被隐藏的封面要恢复显示
+                views.setViewVisibility(R.id.widget_album_art, android.view.View.VISIBLE)
                 // 不再强行裁成 1:1：格子不是正方形时留白会让下半部分像被裁掉，
                 // 和同屏原生小部件也不一致。改为按格子实际比例生成底图，
                 // 圆角交给底图 + 遮罩自带的 radius 处理，四角曲率一致。
@@ -470,8 +547,25 @@ internal object PlaybackWidgetUpdater {
             }
         }
 
+        // 外观样式：毛玻璃（默认）之外还有纯白卡片 / 纯黑 OLED 两套
+        when (PlaybackWidgetPreferences.style(context)) {
+            PlaybackWidgetStyle.LIGHT -> applyWidgetFlatStyle(
+                views = views, light = true, layoutRes = resolvedLayoutRes,
+                hasProgress = hasProgress, state = state,
+            )
+            PlaybackWidgetStyle.DARK -> applyWidgetFlatStyle(
+                views = views, light = false, layoutRes = resolvedLayoutRes,
+                hasProgress = hasProgress, state = state,
+            )
+            PlaybackWidgetStyle.FROSTED -> Unit
+        }
+
         val openAppIntent = openAppPendingIntent(context)
         views.setOnClickPendingIntent(R.id.widget_root, openAppIntent)
+        // 点标题/副标题翻面：播放信息 <-> 歌词行
+        val flipIntent = flipPendingIntent(context, controlReceiver)
+        views.setOnClickPendingIntent(R.id.widget_title, flipIntent)
+        views.setOnClickPendingIntent(R.id.widget_subtitle, flipIntent)
         views.setContentDescription(
             R.id.widget_root,
             listOf(state.title, state.subtitle, state.status)
@@ -584,6 +678,63 @@ internal object PlaybackWidgetUpdater {
         return views
     }
 
+    /**
+     * 纯白 / 纯黑两套扁平样式：去掉封面底图，用纯色底 + 深/浅文字。
+     * 纯白卡片下进度条是不可见的浅色，直接隐藏；纯黑下保留白色进度条。
+     */
+    private fun applyWidgetFlatStyle(
+        views: RemoteViews,
+        light: Boolean,
+        @LayoutRes layoutRes: Int,
+        hasProgress: Boolean,
+        state: PlaybackWidgetState,
+    ) {
+        val background = if (light) 0xFFFDFBFA.toInt() else 0xFF000000.toInt()
+        val titleColor = if (light) 0xFF1C2521.toInt() else android.graphics.Color.WHITE
+        val secondaryColor = if (light) 0xFF5A6660.toInt() else 0xD9FFFFFF.toInt()
+        views.setImageViewResource(R.id.widget_theme_background, R.drawable.widget_playback_clip)
+        views.setInt(R.id.widget_theme_background, "setColorFilter", background)
+        views.setViewVisibility(R.id.widget_theme_background, android.view.View.VISIBLE)
+        views.setViewVisibility(R.id.widget_album_scrim, android.view.View.GONE)
+        if (layoutRes == R.layout.widget_playback_2x2) {
+            views.setViewVisibility(R.id.widget_album_art, android.view.View.GONE)
+        }
+        views.setTextColor(R.id.widget_title, titleColor)
+        views.setTextColor(R.id.widget_subtitle, secondaryColor)
+        views.setTextColor(R.id.widget_status, secondaryColor)
+        views.setInt(R.id.widget_play_pause, "setColorFilter", titleColor)
+        views.setImageViewResource(
+            R.id.widget_play_pause_background,
+            if (light) R.drawable.widget_control_circle_dark_translucent else R.drawable.widget_control_circle_translucent,
+        )
+        views.setViewVisibility(R.id.widget_play_pause_background, android.view.View.VISIBLE)
+        listOf(R.id.widget_previous, R.id.widget_next).forEach { id ->
+            views.setInt(id, "setColorFilter", titleColor)
+        }
+        if (hasProgress) {
+            views.setTextColor(R.id.widget_elapsed, secondaryColor)
+            views.setTextColor(R.id.widget_duration, secondaryColor)
+            views.setInt(R.id.widget_favorite, "setColorFilter", titleColor)
+            views.setInt(R.id.widget_floating_lyrics, "setColorFilter", titleColor)
+            views.setViewVisibility(
+                R.id.widget_progress_row,
+                if (!light && state.isPlaying && state.hasSong) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+        }
+    }
+
+    private fun flipPendingIntent(
+        context: Context,
+        receiver: Class<out MemiPlayerBaseWidgetProvider>,
+    ): PendingIntent {
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_FLIP,
+            Intent(context, receiver).apply { action = ACTION_PLAYBACK_WIDGET_FLIP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     internal fun buildPlaybackWidgetProgressRemoteViews(
         context: Context,
         @LayoutRes layoutRes: Int,
@@ -663,7 +814,8 @@ internal object PlaybackWidgetUpdater {
         size: PlaybackWidgetSize,
         hasProgress: Boolean,
     ) {
-        val strip = layoutRes == R.layout.widget_playback_4x1
+        val strip = layoutRes == R.layout.widget_playback_4x1 ||
+            layoutRes == R.layout.widget_playback_lyric
         val compact = layoutRes == R.layout.widget_playback_2x2
         val density = context.resources.displayMetrics.density
         // 内边距跟布局 XML 对齐（setViewPadding 会覆盖 XML 值，所以这里写成同一套数字）
@@ -713,8 +865,14 @@ internal object PlaybackWidgetUpdater {
                 // 固定 44dp 在矮格子里会顶破上下安全区被裁掉。
                 val availableDp = (size.heightDp - safe * 2).coerceAtLeast(24)
                 val buttonDp = availableDp.coerceIn(28, 44)
-                views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 17f)
-                views.setTextViewTextSize(R.id.widget_subtitle, TypedValue.COMPLEX_UNIT_SP, 13f)
+                views.setTextViewTextSize(
+                    R.id.widget_title, TypedValue.COMPLEX_UNIT_SP,
+                    if (layoutRes == R.layout.widget_playback_lyric) 18f else 17f,
+                )
+                views.setTextViewTextSize(
+                    R.id.widget_subtitle, TypedValue.COMPLEX_UNIT_SP,
+                    if (layoutRes == R.layout.widget_playback_lyric) 12f else 13f,
+                )
                 applyViewSize(views, R.id.widget_play_pause_touch, buttonDp, buttonDp)
                 applyViewSize(views, R.id.widget_play_pause_background, buttonDp - 4, buttonDp - 4)
                 val iconDp = (buttonDp - 14).coerceIn(14, 22)
@@ -751,6 +909,8 @@ internal object PlaybackWidgetUpdater {
         @LayoutRes layoutRes: Int,
         size: PlaybackWidgetSize,
     ): Int {
+        // 歌词组件始终保留歌词布局；其它组件在格子偏矮时退回横条
+        if (layoutRes == R.layout.widget_playback_lyric) return layoutRes
         // HyperOS 的标准小部件尺寸只有 2×2 / 4×2 / 4×4，没有 4×1。
         // 之前对 4×1 无条件返回横条布局，被放进 2 行高的格子时，
         // 整个横向布局被纵向拉伸，播放键变得巨大、图标被裁掉两侧。
@@ -897,6 +1057,7 @@ internal object PlaybackWidgetUpdater {
             putBoolean(KEY_CAN_TOGGLE_FAVORITE, state.canToggleFavorite)
             putBoolean(KEY_FLOATING_LYRICS_ENABLED, state.isFloatingLyricsEnabled)
             putBoolean(KEY_ARTWORK_READY, state.artworkReady)
+            putString(KEY_LYRIC_LINE, state.lyricLine)
         }
     }
 
@@ -925,6 +1086,7 @@ internal object PlaybackWidgetUpdater {
             canToggleFavorite = prefs.getBoolean(KEY_CAN_TOGGLE_FAVORITE, false),
             isFloatingLyricsEnabled = prefs.getBoolean(KEY_FLOATING_LYRICS_ENABLED, false),
             artworkReady = prefs.getBoolean(KEY_ARTWORK_READY, false),
+            lyricLine = prefs.getString(KEY_LYRIC_LINE, null).orEmpty(),
         )
     }
 

@@ -289,7 +289,27 @@ private fun PlayerManager.shouldProvideExternalLyricLine(): Boolean {
         xiaomiSuperIslandLyricEnabled ||
         liveUpdateLyricEnabled ||
         statusBarLyricsEnable ||
-        floatingLyricsEnabled
+        floatingLyricsEnabled ||
+        widgetLyricSurfaceRequested
+}
+
+/** 桌面小组件需要当前歌词行（歌词组件或翻面显示歌词） */
+@Volatile
+private var widgetLyricSurfaceRequested: Boolean = false
+
+/**
+ * 桌面上有歌词相关小组件时，即使没有开启其它外挂歌词表面，也让播放器持续计算歌词行。
+ * 小组件被移除后传 false 即可回收。
+ */
+fun PlayerManager.setWidgetLyricSurfaceRequested(requested: Boolean) {
+    if (widgetLyricSurfaceRequested == requested) return
+    widgetLyricSurfaceRequested = requested
+    val song = _currentSongFlow.value
+    if (requested) {
+        if (song != null) syncExternalBluetoothLyrics(song)
+    } else {
+        updateExternalBluetoothLyricLine(_playbackPositionMs.value)
+    }
 }
 
 private fun PlayerManager.shouldProvideExternalTranslatedLyricLine(): Boolean {

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.outlined.Share
 import com.mmc.merimusicplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,9 +24,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.mmc.merimusicplayer.common.R as CoreCommonR
 import com.mmc.merimusicplayer.core.di.AppContainer
@@ -38,6 +41,7 @@ import com.mmc.merimusicplayer.ui.haptic.HapticTextButton
 import com.mmc.merimusicplayer.ui.util.currentWindowWidthDp
 import com.mmc.merimusicplayer.R as AppR
 import com.mmc.merimusicplayer.ui.component.navigation.MemiMochiTopBar
+import kotlinx.coroutines.launch
 
 internal enum class StatsSortMode(@param:StringRes val labelRes: Int) {
     PLAY_COUNT(AppR.string.stats_sort_play_count),
@@ -53,6 +57,9 @@ fun PlaybackStatsScreen(
     offlineMode: Boolean = false
 ) {
     val mini = LocalMiniPlayerHeight.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharingCard by remember { mutableStateOf(false) }
     var selectedPeriod by remember { mutableStateOf(PlaybackStatsPeriod.ALL) }
     var sortMode by remember { mutableStateOf(StatsSortMode.PLAY_COUNT) }
     var showClearDialog by remember { mutableStateOf(false) }
@@ -94,7 +101,16 @@ fun PlaybackStatsScreen(
                     sortMode = sortMode,
                     onSortModeChange = { sortMode = it },
                     onBack = onBack,
-                    onClearRequest = { showClearDialog = true }
+                    onClearRequest = { showClearDialog = true },
+                    onShareCard = {
+                        if (!sharingCard) {
+                            sharingCard = true
+                            scope.launch {
+                                runCatching { createAndShareListeningCard(context) }
+                                sharingCard = false
+                            }
+                        }
+                    }
                 )
             }
         ) { innerPadding ->
@@ -122,7 +138,8 @@ internal fun PlaybackStatsTopBar(
     sortMode: StatsSortMode,
     onSortModeChange: (StatsSortMode) -> Unit,
     onBack: () -> Unit,
-    onClearRequest: () -> Unit
+    onClearRequest: () -> Unit,
+    onShareCard: () -> Unit = {}
 ) {
     var showSortMenu by remember { mutableStateOf(false) }
     MemiMochiTopBar(
@@ -157,6 +174,12 @@ internal fun PlaybackStatsTopBar(
                         )
                     }
                 }
+            }
+            HapticIconButton(onClick = onShareCard) {
+                Icon(
+                    Icons.Outlined.Share,
+                    contentDescription = stringResource(AppR.string.stats_listening_card_action)
+                )
             }
             HapticIconButton(onClick = onClearRequest) {
                 Icon(

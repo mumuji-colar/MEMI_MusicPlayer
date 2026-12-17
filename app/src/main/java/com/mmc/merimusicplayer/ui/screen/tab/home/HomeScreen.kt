@@ -549,6 +549,23 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    item(
+                        key = registerGridItemKey("home_on_this_day"),
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        HomeOnThisDayCard(onPlay = { songs -> onSongClick(songs, 0) })
+                    }
+                    item(
+                        key = registerGridItemKey("home_scene_playlists"),
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        HomeScenePlaylistsCard(
+                            localSongs = remember(localPlaylists) {
+                                localPlaylists.flatMap { it.songs }
+                            },
+                            onPlay = { songs -> onSongClick(songs, 0) },
+                        )
+                    }
                     if (showContinue) {
                         item(
                             key = registerGridItemKey(HomeScrollKeyContinueHeader),

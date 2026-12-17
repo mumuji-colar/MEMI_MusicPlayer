@@ -11,6 +11,16 @@
     <string name="player_repeat">Repeat</string>
     <string name="player_now_playing">Now Playing</string>
     <string name="widget_playback_4x1_label">Slim player</string>
+    <string name="widget_playback_lyric_label">Lyrics strip</string>
+    <string name="widget_playback_lyric_description">Shows the current lyric line on your home screen, with song title and play button</string>
+    <string name="settings_widget_style_section">Home screen widgets</string>
+    <string name="settings_widget_style_section_desc">Pick a widget style. Tap the widget title to flip between track info and lyrics</string>
+    <string name="settings_widget_style_frosted">Frosted glass</string>
+    <string name="settings_widget_style_frosted_desc">Blurred cover backdrop that follows the cover colours</string>
+    <string name="settings_widget_style_light">Light card</string>
+    <string name="settings_widget_style_light_desc">Clean white background with dark text</string>
+    <string name="settings_widget_style_dark">OLED black</string>
+    <string name="settings_widget_style_dark_desc">Pure black with white text</string>
     <string name="widget_playback_4x1_description">Compact artwork-colored playback controls in one home screen row</string>
     <string name="widget_playback_4x2_label">Playback controls</string>
     <string name="widget_playback_2x2_label">Mini player</string>

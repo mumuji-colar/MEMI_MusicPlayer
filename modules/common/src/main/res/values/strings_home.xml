@@ -38,6 +38,15 @@
     <string name="home_title_brand_call">MEMI輕音</string>
     <string name="home_all_cards_hidden">首页卡片已全部隐藏，可在设置中重新开启。</string>
     <string name="home_offline_no_continue">脱机模式下仅显示继续播放，暂无可显示内容。</string>
+    <string name="home_on_this_day_title">那年今日</string>
+    <string name="home_scene_title">场景歌单</string>
+    <string name="home_scene_subtitle">点一下，直接生成现在想听的队列</string>
+    <string name="home_scene_commute">通勤 30 分钟</string>
+    <string name="home_scene_no_repeat">不想听重复</string>
+    <string name="home_scene_deep_night">深夜长曲</string>
+    <string name="home_on_this_day_subtitle">往年的今天，你听过 %1$d 首歌</string>
+    <string name="home_on_this_day_play">播放这 %1$d 首</string>
+    <string name="home_on_this_day_loading">正在翻找往年的今天…</string>
     <string name="offline_mode_title">脱机模式</string>
     <string name="offline_mode_bottom_hint">当前处于脱机模式</string>
     <!-- Home: Bilibili 音乐模块 -->

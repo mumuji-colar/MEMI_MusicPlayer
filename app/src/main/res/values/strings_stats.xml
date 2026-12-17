@@ -28,4 +28,12 @@
     <string name="stats_song_first_played">首次播放</string>
     <string name="stats_song_total_listen">累计收听</string>
     <string name="stats_song_play_count_label">播放次数</string>
+    <string name="stats_listening_card_title">聆听名片</string>
+    <string name="stats_listening_card_subtitle">本月聆听</string>
+    <string name="stats_listening_card_listen_time">聆听时长</string>
+    <string name="stats_listening_card_play_count">播放次数</string>
+    <string name="stats_listening_card_track_count">曲目数</string>
+    <string name="stats_listening_card_top_tracks">本月最常听</string>
+    <string name="stats_listening_card_empty">这个月还没有足够的听歌记录</string>
+    <string name="stats_listening_card_action">分享聆听名片</string>
 </resources>
