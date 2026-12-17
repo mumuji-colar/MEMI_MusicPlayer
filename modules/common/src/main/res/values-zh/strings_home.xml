@@ -44,6 +44,14 @@
     <string name="home_scene_commute">通勤 30 分钟</string>
     <string name="home_scene_no_repeat">不想听重复</string>
     <string name="home_scene_deep_night">深夜长曲</string>
+    <string name="home_scene_focus">专注 60 分钟</string>
+    <string name="home_scene_commute_desc">按总时长拼到约半小时，最多 12 首</string>
+    <string name="home_scene_no_repeat_desc">从最久没听的排起，避开最近的循环</string>
+    <string name="home_scene_deep_night_desc">优先 3 分钟以上的长曲目</string>
+    <string name="home_scene_focus_desc">约一小时长队列，减少切歌打断</string>
+    <string name="home_scene_generated">已生成「%1$s」· %2$d 首 · 约 %3$s</string>
+    <string name="home_scene_duration_minutes">%1$d 分钟</string>
+    <string name="home_scene_duration_hours">%1$d 小时 %2$d 分钟</string>
     <string name="home_on_this_day_subtitle">往年的今天，你听过 %1$d 首歌</string>
     <string name="home_on_this_day_play">播放这 %1$d 首</string>
     <string name="home_on_this_day_loading">正在翻找往年的今天…</string>

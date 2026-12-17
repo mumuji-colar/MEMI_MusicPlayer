@@ -119,6 +119,16 @@ internal fun StatsPeriodSelector(
 }
 
 @Composable
+internal fun StatsCountingNote(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(AppR.string.stats_counting_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
 internal fun StatsEmptyContent(message: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(

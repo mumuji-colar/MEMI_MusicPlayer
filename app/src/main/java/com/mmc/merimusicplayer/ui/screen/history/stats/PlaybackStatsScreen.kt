@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.ui.screen.history.stats
 
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -106,8 +107,15 @@ fun PlaybackStatsScreen(
                         if (!sharingCard) {
                             sharingCard = true
                             scope.launch {
-                                runCatching { createAndShareListeningCard(context) }
+                                val result = runCatching { createAndShareListeningCard(context) }
                                 sharingCard = false
+                                if (result.isFailure) {
+                                    Toast.makeText(
+                                        context,
+                                        AppR.string.stats_listening_card_share_failed,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
                             }
                         }
                     }

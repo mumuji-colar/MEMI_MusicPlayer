@@ -94,6 +94,7 @@ internal fun PlaybackStatsContent(
         if (layout.useColumns) {
             Column(contentModifier.testTag("statsTabletColumns")) {
                 StatsPeriodSelector(selectedPeriod, onPeriodSelected)
+                StatsCountingNote()
                 StatsRefreshStatus(state, request, onPageRequest)
                 StatsCompatibilityNotice(state)
                 Spacer(Modifier.height(12.dp))
@@ -161,6 +162,7 @@ internal fun PlaybackStatsContent(
             ) {
                 item {
                     StatsPeriodSelector(selectedPeriod, onPeriodSelected)
+                    StatsCountingNote()
                     StatsRefreshStatus(state, request, onPageRequest)
                     Spacer(Modifier.height(12.dp))
                 }

@@ -342,11 +342,6 @@ fun HomeScreen(
             }
     }
     val scope = rememberCoroutineScope()
-    val showContinue = shouldShowHomeContinueSection(
-        showContinueCard = showContinueCard,
-        usageLoaded = usageLoaded,
-        hasUsage = usageEntries.isNotEmpty()
-    )
     val isInternational = ui.internationalizationEnabled
     val showBiliMusic = showBilibiliCard && ui.biliMusicHomeEnabled
     val showNeteaseTrending = showTrendingCard
@@ -428,7 +423,7 @@ fun HomeScreen(
             )
 
     val hasVisibleSections =
-            showContinue || hasVisibleBiliMusicSections ||
+            hasVisibleBiliMusicSections ||
                     (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar || showRecommendedCard || isInternational))
 
     Box(Modifier.fillMaxSize()) {
@@ -484,27 +479,6 @@ fun HomeScreen(
                     .weight(1f)
                     .align(Alignment.CenterHorizontally)
             ) {
-                if (!hasVisibleSections) {
-                    SideEffect {
-                        onScrollAnchorIndexesChanged(emptyMap())
-                    }
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (offlineMode) {
-                                stringResource(CoreCommonR.string.home_offline_no_continue)
-                            } else {
-                                stringResource(CoreCommonR.string.home_all_cards_hidden)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    return@Box
-                }
-
                 val miniPlayerHeight = LocalMiniPlayerHeight.current
                 val homeLoadingText = stringResource(CoreCommonR.string.home_loading)
                 val scrollAnchorIndexes = linkedMapOf<String, Int>()
@@ -565,35 +539,6 @@ fun HomeScreen(
                             },
                             onPlay = { songs -> onSongClick(songs, 0) },
                         )
-                    }
-                    if (showContinue) {
-                        item(
-                            key = registerGridItemKey(HomeScrollKeyContinueHeader),
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            SectionHeader(
-                                icon = Icons.Outlined.History,
-                                title = stringResource(CoreCommonR.string.player_continue)
-                            )
-                        }
-                        item(
-                            key = registerGridItemKey(HomeScrollKeyContinueContent),
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            if (usageLoaded) {
-                                ContinueSection(
-                                    items = usageEntries.take(HomeContinueEntryLimit),
-                                    localPlaylistLookup = localPlaylistUsageLookup,
-                                    localFilesCoverCandidates = downloadedPlaybackCoverCandidates,
-                                    onClick = { entry -> onOpenRecent(entry) },
-                                    savedPage = continuePagerPage,
-                                    onPageChanged = onContinuePagerPageChanged,
-                                    offlineMode = offlineMode
-                                )
-                            } else {
-                                SectionLoadingState(homeLoadingText)
-                            }
-                        }
                     }
 
                     if (showOnlineFeeds) {
@@ -925,6 +870,27 @@ fun HomeScreen(
                                 }
                             }
 
+                        }
+                    }
+                    if (!hasVisibleSections) {
+                        item(
+                            key = registerGridItemKey("home_empty_state"),
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(top = 64.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (offlineMode) {
+                                        stringResource(CoreCommonR.string.home_offline_no_continue)
+                                    } else {
+                                        stringResource(CoreCommonR.string.home_all_cards_hidden)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

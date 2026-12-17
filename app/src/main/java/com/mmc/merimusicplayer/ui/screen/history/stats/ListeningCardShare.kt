@@ -44,9 +44,8 @@ internal suspend fun createAndShareListeningCard(context: Context) {
             sort = PlaybackStatsSort.PLAY_COUNT,
             nowMillis = nowMs,
         )
-        val summary = runCatching { repository.readSummary(query) }.getOrNull() ?: PlaybackStatsSummary()
-        val topTracks = runCatching { repository.readPage(query, null, 3, false).tracks }
-            .getOrDefault(emptyList())
+        val summary = repository.readSummary(query)
+        val topTracks = repository.readPage(query, null, 3, false).tracks
         val bitmap = drawListeningCard(appContext, summary, topTracks, nowMs)
         try {
             saveListeningCardFile(appContext, bitmap)
@@ -131,14 +130,14 @@ private fun drawListeningCard(
     }
     canvas.drawText(context.getString(AppR.string.stats_listening_card_title), padding, 286f, titlePaint)
 
-    val monthLabel = formatMonthLabel(nowMs)
+    val periodLabel = formatListeningCardDateRange(nowMs)
     val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = accentColor
         textSize = 44f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     canvas.drawText(
-        "$monthLabel  ·  ${context.getString(AppR.string.stats_listening_card_subtitle)}",
+        "$periodLabel  ·  ${context.getString(AppR.string.stats_listening_card_subtitle)}",
         padding, 372f, subtitlePaint,
     )
 
@@ -230,7 +229,7 @@ private fun drawListeningCard(
 
     // 页脚
     canvas.drawText(
-        "$ListeningCardBrand · $monthLabel",
+        "$ListeningCardBrand · $periodLabel",
         padding,
         height - 84f,
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -250,12 +249,17 @@ private fun formatListenTime(totalMs: Long): String {
     }
 }
 
-private fun formatMonthLabel(nowMs: Long): String {
-    val calendar = Calendar.getInstance().apply { timeInMillis = nowMs }
-    return String.format(
-        Locale.US,
-        "%d.%02d",
-        calendar.get(Calendar.YEAR),
-        calendar.get(Calendar.MONTH) + 1,
+/** 近 30 天窗口：今天及之前 29 天，例如 11.18–12.17 */
+private fun formatListeningCardDateRange(nowMs: Long): String {
+    val end = Calendar.getInstance().apply { timeInMillis = nowMs }
+    val endLabel = String.format(
+        Locale.US, "%02d.%02d",
+        end.get(Calendar.MONTH) + 1, end.get(Calendar.DAY_OF_MONTH),
     )
+    val start = (end.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -29) }
+    val startLabel = String.format(
+        Locale.US, "%02d.%02d",
+        start.get(Calendar.MONTH) + 1, start.get(Calendar.DAY_OF_MONTH),
+    )
+    return "$startLabel–$endLabel"
 }

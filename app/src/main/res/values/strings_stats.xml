@@ -14,11 +14,11 @@
     <string name="stats_total_time">累计时长</string>
     <string name="stats_track_count">曲目数</string>
     <string name="stats_top_tracks">最常播放</string>
-    <string name="stats_period_day">日</string>
-    <string name="stats_period_week">周</string>
-    <string name="stats_period_month">月</string>
-    <string name="stats_period_year">年</string>
-    <string name="stats_period_all">总</string>
+    <string name="stats_period_day">今天</string>
+    <string name="stats_period_week">近7天</string>
+    <string name="stats_period_month">近30天</string>
+    <string name="stats_period_year">近1年</string>
+    <string name="stats_period_all">全部</string>
     <string name="stats_sort_play_count">按播放次数</string>
     <string name="stats_sort_listen_time">按累计时长</string>
     <string name="stats_sort_recent">按最近播放</string>
@@ -29,11 +29,13 @@
     <string name="stats_song_total_listen">累计收听</string>
     <string name="stats_song_play_count_label">播放次数</string>
     <string name="stats_listening_card_title">聆听名片</string>
-    <string name="stats_listening_card_subtitle">本月聆听</string>
+    <string name="stats_listening_card_subtitle">近 30 天聆听</string>
     <string name="stats_listening_card_listen_time">聆听时长</string>
     <string name="stats_listening_card_play_count">播放次数</string>
     <string name="stats_listening_card_track_count">曲目数</string>
-    <string name="stats_listening_card_top_tracks">本月最常听</string>
-    <string name="stats_listening_card_empty">这个月还没有足够的听歌记录</string>
+    <string name="stats_listening_card_top_tracks">近 30 天最常听</string>
+    <string name="stats_listening_card_empty">近 30 天还没有足够的听歌记录</string>
     <string name="stats_listening_card_action">分享聆听名片</string>
+    <string name="stats_counting_note">时长按实际播放时间累计；单首连续收听满 30 秒（或完整播完）记 1 次播放，暂停后继续不重复计数。周/月/年均为包含今天的滚动窗口。</string>
+    <string name="stats_listening_card_share_failed">分享失败，请稍后重试</string>
 </resources>

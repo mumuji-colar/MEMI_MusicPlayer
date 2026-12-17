@@ -14,10 +14,10 @@
     <string name="stats_total_time">Listen Time</string>
     <string name="stats_track_count">Tracks</string>
     <string name="stats_top_tracks">Most Played</string>
-    <string name="stats_period_day">Day</string>
-    <string name="stats_period_week">Week</string>
-    <string name="stats_period_month">Month</string>
-    <string name="stats_period_year">Year</string>
+    <string name="stats_period_day">Today</string>
+    <string name="stats_period_week">7 days</string>
+    <string name="stats_period_month">30 days</string>
+    <string name="stats_period_year">1 year</string>
     <string name="stats_period_all">All</string>
     <string name="stats_sort_play_count">By play count</string>
     <string name="stats_sort_listen_time">By listen time</string>
@@ -29,11 +29,13 @@
     <string name="stats_song_total_listen">Total listened</string>
     <string name="stats_song_play_count_label">Play count</string>
     <string name="stats_listening_card_title">Listening card</string>
-    <string name="stats_listening_card_subtitle">This month</string>
+    <string name="stats_listening_card_subtitle">Last 30 days</string>
     <string name="stats_listening_card_listen_time">Listening time</string>
     <string name="stats_listening_card_play_count">Plays</string>
     <string name="stats_listening_card_track_count">Tracks</string>
-    <string name="stats_listening_card_top_tracks">Top tracks this month</string>
-    <string name="stats_listening_card_empty">Not enough listening data this month</string>
+    <string name="stats_listening_card_top_tracks">Top tracks in last 30 days</string>
+    <string name="stats_listening_card_empty">Not enough listening data in the last 30 days</string>
     <string name="stats_listening_card_action">Share listening card</string>
+    <string name="stats_counting_note">Listening time counts actual playback. A track counts as one play after 30 seconds (or when it finishes); resuming from a pause does not add another play. Week, month and year are rolling windows that include today.</string>
+    <string name="stats_listening_card_share_failed">Could not share the listening card. Please try again.</string>
 </resources>

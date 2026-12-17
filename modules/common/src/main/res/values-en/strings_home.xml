@@ -44,6 +44,14 @@
     <string name="home_scene_commute">30 min commute</string>
     <string name="home_scene_no_repeat">No repeats</string>
     <string name="home_scene_deep_night">Late night long</string>
+    <string name="home_scene_focus">60 min focus</string>
+    <string name="home_scene_commute_desc">Fills about 30 minutes, up to 12 tracks</string>
+    <string name="home_scene_no_repeat_desc">Starts with tracks you have not played in a while</string>
+    <string name="home_scene_deep_night_desc">Prefers long tracks over 3 minutes</string>
+    <string name="home_scene_focus_desc">An hour-long queue with fewer interruptions</string>
+    <string name="home_scene_generated">Queued %1$s · %2$d tracks · about %3$s</string>
+    <string name="home_scene_duration_minutes">%1$d min</string>
+    <string name="home_scene_duration_hours">%1$d h %2$d min</string>
     <string name="home_on_this_day_subtitle">On this day in previous years you played %1$d songs</string>
     <string name="home_on_this_day_play">Play %1$d songs</string>
     <string name="home_on_this_day_loading">Looking back at this day…</string>

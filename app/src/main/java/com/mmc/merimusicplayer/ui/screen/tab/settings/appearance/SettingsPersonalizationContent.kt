@@ -146,19 +146,6 @@ internal fun SettingsPersonalizationHomeCard(
             description = stringResource(CoreCommonR.string.settings_personalization_home_section_desc)
         )
         SettingsHomeCardSwitch(
-            title = stringResource(CoreCommonR.string.player_continue),
-            icon = Icons.Outlined.History,
-            checked = showHomeContinueCard,
-            onCheckedChange = onShowHomeContinueCardChange,
-            description = null,
-            enabled = true,
-            targetId = "setting:home_card_continue",
-            highlightTargetId = highlightTargetId,
-            highlightPulse = highlightPulse,
-            onHighlightFinished = onHighlightFinished
-        )
-
-        SettingsHomeCardSwitch(
             title = stringResource(homeTrendingLabelRes),
             description = optionalStringResource(homeTrendingSupportingRes),
             icon = Icons.Outlined.Bolt,
