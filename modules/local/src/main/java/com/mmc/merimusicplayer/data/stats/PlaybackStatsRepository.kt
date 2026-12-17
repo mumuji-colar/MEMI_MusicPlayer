@@ -66,11 +66,41 @@ private data class WarmPlaybackCapture(
     val playback: SyncPlaybackSource
 )
 
+/**
+ * 统计记录只需要一个稳定的本地设备 ID 作为分片键。优先复用同步模块的设备 ID 并固化到普通偏好里：
+ * 即使加密同步存储暂时不可用或已损坏，播放统计仍能继续记录；安全存储恢复后也沿用同一个 ID，
+ * 避免统计分片在同一台设备上无谓分裂。
+ */
+private fun playbackStatsDeviceIdProvider(context: Context): () -> String {
+    val appContext = context.applicationContext
+    val prefs = appContext.getSharedPreferences("playback_stats_device_id", Context.MODE_PRIVATE)
+    val lock = Any()
+    var cached: String? = null
+    return {
+        cached ?: synchronized(lock) {
+            cached ?: run {
+                val stored = prefs.getString("device_id", null)?.takeIf { it.isNotBlank() }
+                val resolved = stored
+                    ?: runCatching { SecureTokenStorage(appContext).getOrCreateDeviceId() }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                    ?: "local-${UUID.randomUUID()}"
+                if (stored == null) {
+                    val persisted = prefs.edit().putString("device_id", resolved).commit()
+                    check(persisted || prefs.getString("device_id", null) == resolved) {
+                        "Playback statistics device identity unavailable"
+                    }
+                }
+                resolved.also { cached = it }
+            }
+        }
+    }
+}
+
 class PlaybackStatsRepository internal constructor(
     private val app: Context,
     private val roomStore: PlaybackStatsRoomStore = PlaybackStatsRoomStore(MemiUserDataDatabase.getInstance(app.applicationContext)),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val readDeviceId: () -> String = { SecureTokenStorage(app).getOrCreateDeviceId() }
+    private val readDeviceId: () -> String = playbackStatsDeviceIdProvider(app)
 ) {
     private val gson = Gson()
     private val mutex = Mutex()

@@ -142,8 +142,8 @@ private fun drawListeningCard(
     )
 
     // 三项统计卡片
-    val statsTop = 448f
-    val statsHeight = 300f
+    val statsTop = 410f
+    val statsHeight = 270f
     canvas.drawRoundRect(
         RectF(padding, statsTop, width - padding, statsTop + statsHeight),
         40f, 40f,
@@ -168,12 +168,12 @@ private fun drawListeningCard(
     val columnWidth = (width - padding * 2) / 3f
     columns.forEachIndexed { index, (value, label) ->
         val centerX = padding + columnWidth * index + columnWidth / 2f
-        canvas.drawText(value, centerX, statsTop + 152f, valuePaint)
-        canvas.drawText(label, centerX, statsTop + 216f, labelPaint)
+        canvas.drawText(value, centerX, statsTop + 140f, valuePaint)
+        canvas.drawText(label, centerX, statsTop + 200f, labelPaint)
     }
 
     // 本月最常听
-    val topTracksTitleY = statsTop + statsHeight + 124f
+    val topTracksTitleY = statsTop + statsHeight + 110f
     canvas.drawText(
         context.getString(AppR.string.stats_listening_card_top_tracks),
         padding, topTracksTitleY,
@@ -214,7 +214,7 @@ private fun drawListeningCard(
             textAlign = Paint.Align.RIGHT
         }
         topTracks.take(3).forEachIndexed { index, track ->
-            val rowTop = topTracksTitleY + 60f + index * 142f
+            val rowTop = topTracksTitleY + 56f + index * 142f
             val baseline = rowTop + 70f
             canvas.drawText("${index + 1}", padding, baseline + 4f, rankPaint)
             val textLeft = padding + 74f

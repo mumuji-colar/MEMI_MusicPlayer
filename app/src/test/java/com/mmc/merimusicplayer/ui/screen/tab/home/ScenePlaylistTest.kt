@@ -59,4 +59,13 @@ class ScenePlaylistTest {
         val picked = buildScenePlaylist(HomeScenePlaylist.DEEP_NIGHT, emptyList(), songs, Random(3))
         assertEquals(setOf(2L, 3L), picked.map { it.id }.toSet())
     }
+
+    @Test
+    fun `focus playlist fills close to an hour`() {
+        val songs = List(30) { song(it.toLong(), 240_000L) }
+        val picked = buildScenePlaylist(HomeScenePlaylist.FOCUS_60MIN, emptyList(), songs, Random(5))
+        val totalMs = picked.sumOf { it.durationMs }
+        assertTrue(picked.size <= 20)
+        assertTrue("total=$totalMs", totalMs in 55 * 60_000L..65 * 60_000L)
+    }
 }

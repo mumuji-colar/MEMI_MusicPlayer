@@ -93,10 +93,10 @@ private fun durationTargetedSongs(
     for (song in shuffled) {
         if (picked.size >= maxSongs) break
         val duration = song.durationMs.takeIf { it > 0L } ?: 240_000L
-        if (picked.isNotEmpty() && totalMs + duration > targetMs + toleranceMs) continue
+        // 超过目标上限的歌跳过，继续找能塞进窗口的歌，直到接近目标时长
+        if (totalMs + duration > targetMs + toleranceMs) continue
         picked += song
         totalMs += duration
-        if (totalMs >= targetMs - toleranceMs) break
     }
     return picked.ifEmpty { shuffled.take(maxSongs.coerceAtMost(10)) }
 }
