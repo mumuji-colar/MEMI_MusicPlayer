@@ -6,10 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.mmc.merimusicplayer.common.coroutines.runCatchingNonCancellation
 import com.mmc.merimusicplayer.common.logging.NPLogger
-import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport
-import com.mmc.merimusicplayer.data.local.media.inspectTagLibMetadata
+import com.mmc.merimusicplayer.data.local.media.inspection.inspectTagLibMetadata
 import com.mmc.merimusicplayer.data.local.media.localMediaUriCandidates
-import com.mmc.merimusicplayer.data.local.media.resolveInspectableLocalMedia
+import com.mmc.merimusicplayer.data.local.media.inspection.resolveInspectableLocalMedia
 import com.mmc.merimusicplayer.data.model.SongItem
 
 /** 音频文件自身携带的词图状态；只描述嵌入标签，不包含侧载 `.lrc` 或 Covers 目录 */
@@ -42,12 +41,12 @@ object LocalEmbeddedAssetInspector {
         }
 
     private fun inspectCandidate(context: Context, candidate: Uri): LocalEmbeddedAssetState? {
-        val resolved = LocalMediaSupport.resolveInspectableLocalMedia(
+        val resolved = resolveInspectableLocalMedia(
             context = context,
             uri = candidate,
             allowDescriptorFallback = true
         )
-        val metadata = LocalMediaSupport.inspectTagLibMetadata(
+        val metadata = inspectTagLibMetadata(
             context = context,
             uri = resolved.playableUri,
             file = resolved.file,

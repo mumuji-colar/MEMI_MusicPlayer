@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media.metadata
 
+import com.mmc.merimusicplayer.data.local.media.inspection.isDirectFilePath
 import com.mmc.merimusicplayer.data.local.media.*
 import android.content.Context
 import android.net.Uri

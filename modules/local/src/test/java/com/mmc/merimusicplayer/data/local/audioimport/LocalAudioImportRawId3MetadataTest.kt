@@ -285,7 +285,7 @@ class LocalAudioImportRawId3MetadataTest {
             context, quickSong(taggedFile("preview.mp3"), 9L), reference
         )
         val cache = LocalImportCache(
-            covers, { emptySet() }, fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
+            covers, { emptySet() }, fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
             isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse
         ) { LocalMediaSupport.clearCoverLookupCache() }
 

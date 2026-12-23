@@ -11,10 +11,10 @@ import kotlinx.coroutines.withContext
 import com.mmc.merimusicplayer.core.download.ManagedDownloadStorage
 import com.mmc.merimusicplayer.core.download.naming.normalizeManagedDownloadAlbumName
 import com.mmc.merimusicplayer.core.player.download.AudioDownloadManager
-import com.mmc.merimusicplayer.data.local.media.EmbeddedMetadataPropertyPlan
+import com.mmc.merimusicplayer.data.local.media.tags.EmbeddedMetadataPropertyPlan
 import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport
 import com.mmc.merimusicplayer.data.local.media.LocalMediaMetadataWriteOutcome
-import com.mmc.merimusicplayer.data.local.media.normalizeWritableComments
+import com.mmc.merimusicplayer.data.local.media.tags.normalizeWritableComments
 import com.mmc.merimusicplayer.data.local.media.displayArtist
 import com.mmc.merimusicplayer.data.local.media.displayName
 import com.mmc.merimusicplayer.data.model.stableKey

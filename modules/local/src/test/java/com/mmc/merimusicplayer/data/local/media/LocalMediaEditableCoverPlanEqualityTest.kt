@@ -1,7 +1,7 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.tags.EditableCoverWritePlan
 import com.kyant.taglib.Picture
-import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport.EditableCoverWritePlan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

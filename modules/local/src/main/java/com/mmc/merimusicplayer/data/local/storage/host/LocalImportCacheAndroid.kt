@@ -34,7 +34,7 @@ internal fun androidLocalImportCache(context: Context, additionalSongs: () -> Li
     return LocalImportCache(
         File(context.filesDir, "local_audio_covers"), references::read,
         referenceSnapshotValid = references::isSnapshotValid,
-        fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
+        fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
         isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse,
         clearReadCaches = LocalMediaSupport::clearCoverLookupCache
     )

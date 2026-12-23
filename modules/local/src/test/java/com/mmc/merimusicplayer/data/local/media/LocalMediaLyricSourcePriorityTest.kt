@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.lyrics.resolveLocalLyricContentByPriority
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -20,7 +21,7 @@ class LocalMediaLyricSourcePriorityTest {
     }
 
     private fun resolve(sidecar: String?, embedded: String?, metadata: String?) =
-        LocalMediaSupport.resolveLocalLyricContentByPriority(
+        resolveLocalLyricContentByPriority(
             sidecarContent = sidecar,
             embeddedContent = embedded,
             metadataFallback = metadata

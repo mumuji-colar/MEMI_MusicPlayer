@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.tags.hasExpectedEditableMetadataImpl
 import com.kyant.taglib.PropertyMap
 import com.mmc.merimusicplayer.lyrics.embedded.NERI_ORIGINAL_LYRICS_METADATA_KEY
 import com.mmc.merimusicplayer.lyrics.embedded.STANDARD_TRANSLATED_LYRICS_METADATA_KEY
@@ -36,7 +37,7 @@ class LocalMediaEditableMetadataDefaultChecksTest {
     }
 
     private fun check(tags: PropertyMap, lyrics: String?, translated: String?) =
-        LocalMediaSupport.hasExpectedEditableMetadataImpl(
+        hasExpectedEditableMetadataImpl(
             propertyMap = tags,
             title = "Song",
             artist = "Artist",

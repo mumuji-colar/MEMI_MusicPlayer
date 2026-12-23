@@ -17,6 +17,7 @@ import com.mmc.merimusicplayer.core.download.policy.publication.isFinalizedDownl
 import com.mmc.merimusicplayer.core.download.storage.recovery.ManagedDownloadPendingAudioWriteNames
 import com.mmc.merimusicplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport
+import com.mmc.merimusicplayer.data.local.media.sidecar.findNearbyLyricFilesImpl
 import com.mmc.merimusicplayer.data.local.media.LocalKnownSidecarReferences
 import com.mmc.merimusicplayer.data.local.media.NearbyLyricReferences
 import com.mmc.merimusicplayer.data.local.media.localMediaUri
@@ -1212,7 +1213,7 @@ fun buildNearbySidecarCopyPlans(
             }
         }
 
-        val nearbyLyricFiles = LocalMediaSupport.findNearbyLyricFiles(
+        val nearbyLyricFiles = findNearbyLyricFilesImpl(
             file = sourceFile,
             extensions = lyricExtensions
         )

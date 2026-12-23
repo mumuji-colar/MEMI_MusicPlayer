@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.lyrics.inspectEmbeddedLyricsImpl
 import android.content.Context
 import com.mmc.merimusicplayer.data.model.SongItem
 import org.junit.Assert.assertNull
@@ -13,7 +14,7 @@ class LocalMediaEmbeddedLyricSourcelessSongTest {
         val context = mock(Context::class.java)
         val song = song(mediaUri = null)
 
-        assertNull(LocalMediaSupport.inspectEmbeddedLyrics(context, song))
+        assertNull(inspectEmbeddedLyricsImpl(context, song))
         verifyNoInteractions(context)
     }
 
@@ -22,7 +23,7 @@ class LocalMediaEmbeddedLyricSourcelessSongTest {
         val context = mock(Context::class.java)
         val song = song(mediaUri = "https://music.example/stream/31")
 
-        assertNull(LocalMediaSupport.inspectEmbeddedLyrics(context, song))
+        assertNull(inspectEmbeddedLyricsImpl(context, song))
         verifyNoInteractions(context)
     }
 

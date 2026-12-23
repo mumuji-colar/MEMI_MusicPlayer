@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.tags.selectEditableMetadataWriteFallback
 import com.mmc.merimusicplayer.data.local.media.LocalMediaMetadataWriteOutcome.FAILED
 import com.mmc.merimusicplayer.data.local.media.LocalMediaMetadataWriteOutcome.NOT_WRITABLE
 import com.mmc.merimusicplayer.data.local.media.LocalMediaMetadataWriteOutcome.SIDECAR_ONLY
@@ -29,7 +30,7 @@ class LocalMediaMetadataWriteFallbackTest {
             assertEquals(
                 "$current then $candidate",
                 expected,
-                LocalMediaSupport.selectEditableMetadataWriteFallback(current, candidate)
+                selectEditableMetadataWriteFallback(current, candidate)
             )
         }
     }

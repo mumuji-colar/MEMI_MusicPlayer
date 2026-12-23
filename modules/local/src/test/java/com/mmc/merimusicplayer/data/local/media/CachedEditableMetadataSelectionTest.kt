@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.sidecar.selectCachedEditableMetadataReference
 import com.mmc.merimusicplayer.data.testing.FakeLibraryEntry
 import com.mmc.merimusicplayer.data.testing.FakeLibrarySnapshot
 import org.junit.Assert.assertEquals
@@ -23,7 +24,7 @@ class CachedEditableMetadataSelectionTest {
 
     @Test
     fun `incomplete or missing snapshots have no cached metadata`() {
-        assertNull(LocalMediaSupport.selectCachedEditableMetadataReference(null, audio.reference, "Song.flac"))
+        assertNull(selectCachedEditableMetadataReference(null, audio.reference, "Song.flac"))
         assertNull(select(snapshot().copy(rootEntriesComplete = false)))
         assertNull(select(snapshot(lookupKey = "content://tree/document/other")))
     }
@@ -52,7 +53,7 @@ class CachedEditableMetadataSelectionTest {
     }
 
     private fun select(snapshot: FakeLibrarySnapshot, reference: String = audio.reference): String? =
-        LocalMediaSupport.selectCachedEditableMetadataReference(snapshot, reference, "Song.flac")
+        selectCachedEditableMetadataReference(snapshot, reference, "Song.flac")
 
     private fun snapshot(
         lookupKey: String = audio.reference,

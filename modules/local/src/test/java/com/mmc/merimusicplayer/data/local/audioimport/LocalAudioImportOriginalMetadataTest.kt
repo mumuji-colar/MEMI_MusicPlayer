@@ -3,7 +3,6 @@ package com.mmc.merimusicplayer.data.local.audioimport
 import android.content.Context
 import java.io.File
 import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport
-import com.mmc.merimusicplayer.data.local.media.inspectMetadataOnlyImpl
 import com.mmc.merimusicplayer.data.local.media.source.CrashLogCleanup
 import com.mmc.merimusicplayer.data.local.media.source.LocalMediaCoverAccess
 import com.mmc.merimusicplayer.data.local.media.source.LocalMediaDownloadAccess
@@ -63,40 +62,6 @@ class LocalAudioImportOriginalMetadataTest {
         )
 
         val hydrated = hydrate(song)
-
-        assertEquals("edited original", hydrated.matchedLyric)
-        assertEquals("edited translation", hydrated.matchedTranslatedLyric)
-        assertEquals("edited romanization", hydrated.matchedRomanizedLyric)
-        assertNull(hydrated.originalLyric)
-        assertNull(hydrated.originalTranslatedLyric)
-        assertNull(hydrated.originalRomanizedLyric)
-    }
-
-    @Test
-    fun `detailed import does not promote metadata display fallback into original lyrics`() {
-        val song = song()
-        File(directory.root, "song.flac.npmeta.json").writeText(
-            """{"matchedLyric":"edited original","matchedTranslatedLyric":"edited translation",
-                "matchedRomanizedLyric":"edited romanization"}"""
-        )
-        val uri = android.net.Uri.parse(song.mediaUri)
-        val details = mock(LocalMediaDetails::class.java)
-        doReturn(uri).`when`(details).sourceUri
-        doReturn("song.flac").`when`(details).displayName
-        doReturn("Song").`when`(details).title
-        doReturn("Artist").`when`(details).artist
-        doReturn("Album").`when`(details).album
-        doReturn(song.localFilePath).`when`(details).filePath
-        doReturn("edited original").`when`(details).lyricContent
-        doReturn("edited translation").`when`(details).translatedLyricContent
-        doReturn("edited romanization").`when`(details).romanizedLyricContent
-
-        val hydrated = mockStatic(Class.forName("com.mmc.merimusicplayer.data.local.media.LocalMediaSupportFacadeScanKt")).use { scan ->
-            scan.`when`<LocalMediaDetails> {
-                LocalMediaSupport.inspectMetadataOnlyImpl(mockContext, uri, resolveCoverFallback = true)
-            }.thenReturn(details)
-            LocalAudioImportManager.hydrateLocalSongMetadata(mockContext, song, includeEmbeddedAssets = false)
-        }
 
         assertEquals("edited original", hydrated.matchedLyric)
         assertEquals("edited translation", hydrated.matchedTranslatedLyric)

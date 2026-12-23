@@ -9,18 +9,19 @@ import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import com.mmc.merimusicplayer.common.logging.NPLogger
 import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport
-import com.mmc.merimusicplayer.data.local.media.id3FirstFrameOffset
-import com.mmc.merimusicplayer.data.local.media.id3FrameHeaderSize
-import com.mmc.merimusicplayer.data.local.media.id3FrameId
-import com.mmc.merimusicplayer.data.local.media.id3FrameSize
-import com.mmc.merimusicplayer.data.local.media.id3HasExtendedHeader
+import com.mmc.merimusicplayer.data.local.media.tags.ContainerMetadata
+import com.mmc.merimusicplayer.data.local.media.tags.id3FirstFrameOffset
+import com.mmc.merimusicplayer.data.local.media.tags.id3FrameHeaderSize
+import com.mmc.merimusicplayer.data.local.media.tags.id3FrameId
+import com.mmc.merimusicplayer.data.local.media.tags.id3FrameSize
+import com.mmc.merimusicplayer.data.local.media.tags.id3HasExtendedHeader
 import com.mmc.merimusicplayer.data.local.media.isNeteaseManagedSourceStableKey
 import com.mmc.merimusicplayer.data.local.media.localMediaUri
-import com.mmc.merimusicplayer.data.local.media.mergeContainerMetadata
+import com.mmc.merimusicplayer.data.local.media.tags.mergeContainerMetadata
 import com.mmc.merimusicplayer.data.local.media.normalizeLocalAlbumIdentity
-import com.mmc.merimusicplayer.data.local.media.parseId3Metadata
-import com.mmc.merimusicplayer.data.local.media.parseId3v1Metadata
-import com.mmc.merimusicplayer.data.local.media.readSynchsafeInt
+import com.mmc.merimusicplayer.data.local.media.tags.parseId3Metadata
+import com.mmc.merimusicplayer.data.local.media.tags.parseId3v1Metadata
+import com.mmc.merimusicplayer.data.local.media.tags.readSynchsafeInt
 import com.mmc.merimusicplayer.data.model.SongItem
 
 private const val ID3_SCAN_HEADER_BYTES = 10
@@ -36,7 +37,7 @@ internal fun isRawId3IdentityCandidate(song: SongItem): Boolean {
 
 internal fun LocalAudioImportManager.hydrateLocalSongRawId3Identity(
     song: SongItem,
-    metadata: LocalMediaSupport.ContainerMetadata?,
+    metadata: ContainerMetadata?,
     originalSnapshot: SongItem
 ): SongItem {
     if (metadata == null) return song
@@ -71,7 +72,7 @@ internal fun LocalAudioImportManager.resolveImportedOriginalText(
     return normalizeQuickImportedMetadata(detailedValue) ?: retained
 }
 
-internal fun readRawId3Identity(context: Context, song: SongItem): LocalMediaSupport.ContainerMetadata? {
+internal fun readRawId3Identity(context: Context, song: SongItem): ContainerMetadata? {
     if (!isRawId3IdentityCandidate(song)) return null
     val file = song.localFilePath?.takeUnless { it.startsWith("content://", ignoreCase = true) }
         ?.let(::File)?.takeIf(File::isFile)
@@ -105,24 +106,24 @@ internal fun readRawId3Identity(context: Context, song: SongItem): LocalMediaSup
     }
 }
 
-internal fun readId3Identity(input: InputStream, allowSeek: Boolean): LocalMediaSupport.ContainerMetadata? {
+internal fun readId3Identity(input: InputStream, allowSeek: Boolean): ContainerMetadata? {
     val header = readId3Header(input, allowSeek)
     val trailer = (input as? FileInputStream)?.takeIf { allowSeek }?.let { fileInput ->
         try {
             val size = fileInput.channel.size()
             if (size < ID3V1_BYTES) return@let null
             fileInput.channel.position(size - ID3V1_BYTES)
-            LocalMediaSupport.parseId3v1Metadata(readAtMost(fileInput, ID3V1_BYTES))
+            parseId3v1Metadata(readAtMost(fileInput, ID3V1_BYTES))
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             null
         }
     }
-    return LocalMediaSupport.mergeContainerMetadata(header, trailer)
+    return mergeContainerMetadata(header, trailer)
 }
 
-private fun readId3Header(input: InputStream, allowSeek: Boolean): LocalMediaSupport.ContainerMetadata? {
+private fun readId3Header(input: InputStream, allowSeek: Boolean): ContainerMetadata? {
     val reader = Id3IdentityReader(input, allowSeek)
     val header = reader.read(ID3_SCAN_HEADER_BYTES)
     if (header.size != ID3_SCAN_HEADER_BYTES || header.toString(Charsets.US_ASCII).take(3) != "ID3") return null
@@ -139,7 +140,7 @@ private fun readId3Header(input: InputStream, allowSeek: Boolean): LocalMediaSup
     if (!reader.skip(offset - prefix.size)) return null
     val frameHeaderSize = id3FrameHeaderSize(version)
     val plainHeader = header.copyOf().apply { this[5] = 0 }
-    var metadata: LocalMediaSupport.ContainerMetadata? = null
+    var metadata: ContainerMetadata? = null
     repeat(ID3_SCAN_MAX_FRAMES) {
         if (offset + frameHeaderSize > limit) return metadata
         val frameHeader = reader.read(frameHeaderSize)
@@ -153,9 +154,9 @@ private fun readId3Header(input: InputStream, allowSeek: Boolean): LocalMediaSup
         if (plainIdentity && frameSize <= reader.remainingBytes) {
             val payload = reader.read(frameSize)
             if (payload.size != frameSize) return metadata
-            metadata = LocalMediaSupport.mergeContainerMetadata(
+            metadata = mergeContainerMetadata(
                 metadata,
-                LocalMediaSupport.parseId3Metadata(plainHeader + frameHeader + payload)
+                parseId3Metadata(plainHeader + frameHeader + payload)
             )
         } else if (!reader.skip(frameSize)) {
             return metadata

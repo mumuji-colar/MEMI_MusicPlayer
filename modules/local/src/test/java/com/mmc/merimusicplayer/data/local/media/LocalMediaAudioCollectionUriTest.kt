@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.inspection.mediaStoreAudioCollectionUri
 import android.net.Uri
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -36,7 +37,7 @@ class LocalMediaAudioCollectionUriTest {
         verify(topLevel, never()).buildUpon()
     }
 
-    private fun collectionOf(uri: Uri): Uri? = with(LocalMediaSupport) { uri.mediaStoreAudioCollectionUri() }
+    private fun collectionOf(uri: Uri): Uri? = run { uri.mediaStoreAudioCollectionUri() }
 
     private fun uriWithPath(path: String?): Uri = mock(Uri::class.java).also { uri ->
         doReturn(path).`when`(uri).path

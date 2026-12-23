@@ -1,5 +1,7 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.tags.ContainerMetadata
+import com.mmc.merimusicplayer.data.local.media.tags.parseId3FileMetadataImpl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -15,18 +17,18 @@ class LocalMediaId3FileMetadataTest {
     @Test
     fun `id3v1 trailers provide the container metadata`() {
         val file = temporaryFolder.newFile("song.mp3").apply {
-            writeBytes(ByteArray(64) + id3v1Tag(title = "Night Drive", artist = "Memi Band", album = "Demo Tape", year = "2024", track = 7))
+            writeBytes(ByteArray(64) + id3v1Tag(title = "Night Drive", artist = "Neri Band", album = "Demo Tape", year = "2024", track = 7))
         }
 
         assertEquals(
-            LocalMediaSupport.ContainerMetadata(
+            ContainerMetadata(
                 title = "Night Drive",
-                artist = "Memi Band",
+                artist = "Neri Band",
                 album = "Demo Tape",
                 year = 2024,
                 trackNumber = 7
             ),
-            LocalMediaSupport.parseId3FileMetadataImpl(file)
+            parseId3FileMetadataImpl(file)
         )
     }
 
@@ -34,13 +36,13 @@ class LocalMediaId3FileMetadataTest {
     fun `untagged files have no id3 metadata`() {
         val file = temporaryFolder.newFile("raw.mp3").apply { writeBytes(ByteArray(256)) }
 
-        assertNull(LocalMediaSupport.parseId3FileMetadataImpl(file))
+        assertNull(parseId3FileMetadataImpl(file))
     }
 
     @Test
     fun `missing files and directories have no id3 metadata`() {
-        assertNull(LocalMediaSupport.parseId3FileMetadataImpl(File(temporaryFolder.root, "missing.mp3")))
-        assertNull(LocalMediaSupport.parseId3FileMetadataImpl(temporaryFolder.newFolder("album.mp3")))
+        assertNull(parseId3FileMetadataImpl(File(temporaryFolder.root, "missing.mp3")))
+        assertNull(parseId3FileMetadataImpl(temporaryFolder.newFolder("album.mp3")))
     }
 
     private fun id3v1Tag(title: String, artist: String, album: String, year: String, track: Int): ByteArray {

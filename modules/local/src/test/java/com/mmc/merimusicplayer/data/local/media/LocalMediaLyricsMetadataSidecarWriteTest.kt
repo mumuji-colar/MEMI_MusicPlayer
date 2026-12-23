@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.metadata.writeLocalLyricsMetadataReference
 import android.content.Context
 import com.mmc.merimusicplayer.data.model.SongItem
 import org.json.JSONObject
@@ -26,7 +27,7 @@ class LocalMediaLyricsMetadataSidecarWriteTest {
         val sidecar = sidecarFor(audio)
         sidecar.writeText("""{"customName":"Keep me","matchedLyric":"[00:01.00]old"}""")
 
-        val written = LocalMediaSupport.writeLocalLyricsMetadataReference(
+        val written = writeLocalLyricsMetadataReference(
             context = context,
             reference = sidecar.absolutePath,
             file = audio,
@@ -46,7 +47,7 @@ class LocalMediaLyricsMetadataSidecarWriteTest {
         val audio = audioFile()
         val sidecar = sidecarFor(audio)
 
-        val written = LocalMediaSupport.writeLocalLyricsMetadataReference(
+        val written = writeLocalLyricsMetadataReference(
             context = context,
             reference = sidecar.absolutePath,
             file = audio,
@@ -70,7 +71,7 @@ class LocalMediaLyricsMetadataSidecarWriteTest {
         val oversized = ByteArray(MAX_LOCAL_LYRIC_BYTES.toInt() + 1) { 'a'.code.toByte() }
         sidecar.writeBytes(oversized)
 
-        val written = LocalMediaSupport.writeLocalLyricsMetadataReference(
+        val written = writeLocalLyricsMetadataReference(
             context = context,
             reference = sidecar.absolutePath,
             file = audio,

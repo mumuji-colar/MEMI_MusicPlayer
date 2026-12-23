@@ -1,5 +1,7 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.tags.isCjkUnifiedIdeograph
+import com.mmc.merimusicplayer.data.local.media.tags.supportedCharsetOrNull
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CharacterCodingException

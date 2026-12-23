@@ -1,5 +1,6 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.lyrics.shouldRebuildLyricSidecarsImpl
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +28,7 @@ class LocalLyricSidecarRebuildPolicyTest {
     }
 
     private fun shouldRebuild(expected: Set<Kind>, present: Set<Kind>) =
-        LocalMediaSupport.shouldRebuildLyricSidecarsImpl(
+        shouldRebuildLyricSidecarsImpl(
             expectedOriginal = Kind.ORIGINAL in expected,
             expectedTranslated = Kind.TRANSLATED in expected,
             expectedRomanized = Kind.ROMANIZED in expected,

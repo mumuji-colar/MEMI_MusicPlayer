@@ -59,7 +59,7 @@ class LocalImportCachePlaylistOwnershipTest : LocalPlaylistRepositoryTestSupport
                 references
             },
             referenceSnapshotValid = { mutations.mutationVersion == 0L },
-            fileAccessLock = LocalMediaSupport.embeddedCoverCacheLock,
+            fileAccessLock = LocalMediaSupport.embeddedCoverFileAccessMonitor(),
             isCoverInUse = LocalMediaSupport::isEmbeddedCoverInUse,
             clearReadCaches = LocalMediaSupport::clearCoverLookupCache
         )

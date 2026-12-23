@@ -1,5 +1,7 @@
 package com.mmc.merimusicplayer.data.local.media
 
+import com.mmc.merimusicplayer.data.local.media.inspection.stableKey
+import com.mmc.merimusicplayer.data.local.media.tags.applyEditableMetadataImpl
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,7 +12,7 @@ class LocalMediaStableKeyTagTest {
     fun `source stable keys are trimmed into the neri tag`() {
         val original = hashMapOf("ALBUM" to arrayOf("Album"))
 
-        val updated = LocalMediaSupport.applyEditableMetadata(
+        val updated = applyEditableMetadataImpl(
             propertyMap = original,
             title = " Night Drive ",
             artist = "Artist",
@@ -36,7 +38,7 @@ class LocalMediaStableKeyTagTest {
                 "ARTIST" to arrayOf("Old artist")
             )
 
-            val updated = LocalMediaSupport.applyEditableMetadata(
+            val updated = applyEditableMetadataImpl(
                 propertyMap = original,
                 title = "New",
                 artist = " ",
