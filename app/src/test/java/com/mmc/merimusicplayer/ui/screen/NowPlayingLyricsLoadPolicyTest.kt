@@ -12,6 +12,7 @@ import com.mmc.merimusicplayer.core.player.metadata.PreferredLyricSourceResult
 import com.mmc.merimusicplayer.data.model.lyrics.LyricEntry
 import com.mmc.merimusicplayer.data.model.settings.lyrics.LyricSourcePreference
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.resolveManagedDownloadFastLyricText
+import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.resolveNowPlayingLyricText
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.resolvePreferredNeteaseLyricSongId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,5 +129,40 @@ class NowPlayingLyricsLoadPolicyTest {
         )
         assertEquals("matched", state.lyrics.single().text)
         assertTrue(buildNowPlayingImmediateLyricsState(null).lyrics.isEmpty())
+    }
+
+    @Test
+    fun `missing local translation baseline keeps embedded bilingual translation visible`() {
+        val local = song.copy(
+            mediaUri = "content://media/audio/1",
+            originalTranslatedLyric = "",
+            matchedLyric = "[00:01.00]あさ\n[00:01.00]早晨\n[00:05.00]よる\n[00:05.00]夜晚"
+        )
+        assertNull(resolveNowPlayingLyricText(local, false, null, null, ManagedLyricVariant.TRANSLATED))
+        val state = buildNowPlayingImmediateLyricsState(local)
+        assertNull(state.rawTranslatedLyrics)
+        assertEquals(listOf("あさ", "早晨", "よる", "夜晚"), state.lyrics.map { it.text })
+    }
+
+    @Test
+    fun `explicit translation clear and translation sidecar remain authoritative`() {
+        val local = song.copy(mediaUri = "content://media/audio/1", originalTranslatedLyric = "")
+        assertEquals(
+            "",
+            resolveNowPlayingLyricText(
+                local.copy(matchedTranslatedLyric = ""), false, null, null, ManagedLyricVariant.TRANSLATED
+            )
+        )
+        val sidecar = LocalLyricsScanMetadata(
+            lyric = "[00:01.00]あさ",
+            translatedLyric = "",
+            romanizedLyric = null,
+            hasOriginalSidecar = true,
+            hasTranslatedSidecar = true
+        )
+        assertEquals(
+            "",
+            resolveNowPlayingLyricText(local, false, sidecar, null, ManagedLyricVariant.TRANSLATED)
+        )
     }
 }

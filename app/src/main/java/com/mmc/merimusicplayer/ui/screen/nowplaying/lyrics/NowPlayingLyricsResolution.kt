@@ -1,7 +1,6 @@
 package com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics
 
 import kotlinx.coroutines.CancellationException
-import com.mmc.merimusicplayer.core.player.metadata.resolveLyricTextForPlayback
 import com.mmc.merimusicplayer.data.local.media.isLocalSong
 import com.mmc.merimusicplayer.data.model.SongItem
 import com.mmc.merimusicplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
@@ -39,16 +38,7 @@ internal fun buildBackgroundRawLyrics(
 internal fun effectiveRawLyric(
     inputs: NowPlayingLyricsBackgroundInputs,
     variant: ManagedLyricVariant
-): String? {
-    inputs.song.confirmedLyricFor(variant)?.let { return it }
-    val local = inputs.local.lyricFor(variant)
-    val stored = inputs.song.storedLyricFor(variant)
-    val downloaded = inputs.downloaded.lyricFor(variant)
-    if (inputs.managed) {
-        return resolveManagedDownloadFastLyricText(inputs.local, inputs.downloaded, stored, variant)
-    }
-    return resolveLyricTextForPlayback(false, local, stored, downloaded)
-}
+): String? = resolveNowPlayingLyricText(inputs.song, inputs.managed, inputs.local, inputs.downloaded, variant)
 
 internal suspend fun resolveBackgroundOriginal(
     inputs: NowPlayingLyricsBackgroundInputs,

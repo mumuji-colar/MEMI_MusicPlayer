@@ -47,6 +47,15 @@
   - 本地旧播放持久化层：`PlayerManagerPersistenceExtensions`/`PlayerManagerManualMetadataApply` 对单曲编辑接受 `SIDECAR_ONLY`（仍提示），本地歌词目录同步在 `NonCancellable` 内完成，不再依赖可能已结束的播放 `ioScope`；`resolveLocalSidecarWriteSong` 对齐可写侧文件与文件名回退。
   - 未移植：`LocalMediaWriteAccessPlanTest` 的新增用例（本地测试版本较旧、上下文冲突）及依赖上游新 `PlayerManager.localAssets` 架构的回归测试；本地旧 `PlayerManagerLocalMetadataEditRegressionTest` 中通过 `LocalMediaSupportFacadeInspectKt` 静态 mock 的用例在 Plan B 后仍按旧内部类名编写，需后续单独更新。
 
+- **#1070（保留内嵌译文）**：2026-12-23 移植。
+  - `NowPlayingLyricsLoadPolicy` 统一 `resolveNowPlayingLyricText`；`FastStage` / `Resolution` 共用同一规则；本地导入的空译文基线仅在没有独立译文和译文 sidecar 时忽略，显式清空与独立译文仍优先；补了本地双语歌词单测。
+
+- **#1041（同步归档 V5 与大备份恢复）**：2026-12-23 移植。
+  - 应用 V5 archive（baseline+patch、共享歌词池、legacy 账本压缩与容量上限、V4→V5 迁移确认、GitHub/WebDAV 接缝、大备份流式恢复与共享文本池）等 100+ 文件；手工合并 `SyncArchiveRepository`、`SyncProtocolUpgradeRepository`、`GitHubSyncBackend`、`WebDavSyncBackend`、`WebDavApiClient`、`BackupManager`/`BackupJsonReader`、`LocalPlaylistRoomStore` 等冲突文件。
+  - 保留 MEMI 既有的远端文件名前缀 `memiplayer-sync-*`（与本地已有远端归档兼容）；桌面互操作测试 fixture 在测试内映射前缀。
+  - 未移植与 #1041 无关的上游新功能（如 dislike 同步、`hourlyTotals` 统计、上传快照日志、playlist checkpoint 等）。
+  - 测试环境说明：Windows 上 sync 测试仍有 `PlaybackDatasetLease` 强制文件锁（44 条左右）、目录 fsync/rename/DataStore rename 等平台性失败；在 Android/Linux 环境应作为 CI 验证目标。
+
 ## 同步方法
 
 1. 确认目标上游提交（建议选 release 或 `upstream/master` 的快照），记录到本文件。

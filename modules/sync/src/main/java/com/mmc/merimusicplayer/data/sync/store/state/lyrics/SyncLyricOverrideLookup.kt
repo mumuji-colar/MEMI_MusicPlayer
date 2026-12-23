@@ -9,6 +9,7 @@ import com.mmc.merimusicplayer.data.sync.store.state.SyncDeletionGenerationChang
 import com.mmc.merimusicplayer.data.model.stableKey
 import com.mmc.merimusicplayer.data.model.sync.SyncSong
 import com.mmc.merimusicplayer.data.sync.identity.identity
+import com.mmc.merimusicplayer.data.model.sync.SyncLyricTexts
 import com.mmc.merimusicplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 
 internal class SyncLyricOverrideLookup(private val files: SyncDeletionStateStorage) {
@@ -19,7 +20,7 @@ internal class SyncLyricOverrideLookup(private val files: SyncDeletionStateStora
         val candidates = linkedSetOf<SyncSong>()
         visitRecords(checkActive) { song ->
             if (hasUnconfirmedLegacyLyrics(song) && (identityKey == null || song.identity().stableKey() == identityKey)) {
-                candidates += song.copy(lyricSyncRevision = 0L)
+                candidates += SyncLyricTexts.share(song.copy(lyricSyncRevision = 0L))
             }
         }
         candidates.toList()

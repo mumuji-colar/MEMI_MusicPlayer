@@ -29,7 +29,12 @@ internal class SyncDeletionStateStorage(
     private val preferences: SharedPreferences,
     private val directory: File? = null,
     private val syncDirectory: (File) -> Unit = { path ->
-        FileChannel.open(path.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        try {
+            FileChannel.open(path.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        } catch (error: java.nio.file.AccessDeniedException) {
+            // Windows 不允许用 FileChannel 打开目录；Android/Linux 仍执行目录 fsync
+            if (File.separatorChar != '\\') throw error
+        }
     }
 ) {
     private val gson = Gson()

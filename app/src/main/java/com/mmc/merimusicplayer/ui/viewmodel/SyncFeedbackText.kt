@@ -3,6 +3,7 @@ package com.mmc.merimusicplayer.ui.viewmodel
 import androidx.annotation.StringRes
 import com.mmc.merimusicplayer.api.sync.github.GitHubRateLimitException
 import com.mmc.merimusicplayer.common.R as CoreCommonR
+import com.mmc.merimusicplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import com.mmc.merimusicplayer.data.model.sync.SyncResult
 import com.mmc.merimusicplayer.data.model.sync.SyncResultMessage
 import com.mmc.merimusicplayer.ui.i18n.UiText
@@ -30,5 +31,6 @@ internal fun syncFailureText(error: Throwable?, @StringRes fallback: Int): UiTex
             ))
         )
     }
+    if (error is SyncArchiveCapacityException) return feedbackText(CoreCommonR.string.sync_capacity_exceeded)
     return error?.message?.let { UiText.Literal(it) } ?: feedbackText(fallback)
 }

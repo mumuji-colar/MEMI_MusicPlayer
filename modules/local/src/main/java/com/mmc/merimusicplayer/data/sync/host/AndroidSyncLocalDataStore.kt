@@ -7,6 +7,7 @@ import com.mmc.merimusicplayer.data.history.PlayHistoryRepository
 import com.mmc.merimusicplayer.data.local.playlist.LocalPlaylistRepository
 import com.mmc.merimusicplayer.data.sync.runtime.dataset.SyncDataset
 import java.io.File
+import com.mmc.merimusicplayer.data.model.sync.SyncLyricTexts
 import com.mmc.merimusicplayer.data.local.platform.bilibili.BiliVideoSkipRepositoryProvider
 import com.mmc.merimusicplayer.platform.bilibili.skip.BiliVideoSkipRepository
 import com.mmc.merimusicplayer.data.playlist.favorite.FavoritePlaylistRepository
@@ -102,6 +103,8 @@ internal class AndroidSyncLocalDataStore(
                 snapshotBuilder.build(readLocalizedContext(), captured.state.clearedAt)
             }
             val data = SyncSongLyricMergePolicy.converge(sanitizer.sanitize(core))
+            // 先登记本机歌词，随后读到的远端同文歌词直接共用，不再各占一份内存
+            data.lyricOverrides.forEach(SyncLyricTexts::share)
             logDuration("core snapshot", coreStarted)
             return SyncDataset(data, captured.playback, captured.state.revision)
         } catch (failure: Throwable) {

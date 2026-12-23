@@ -14,6 +14,7 @@ import com.mmc.merimusicplayer.data.model.sync.SyncFavoritePlaylist
 import com.mmc.merimusicplayer.data.model.sync.SyncPlaylist
 import com.mmc.merimusicplayer.data.model.sync.SyncRecentPlay
 import com.mmc.merimusicplayer.data.model.sync.SyncSong
+import com.mmc.merimusicplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import com.mmc.merimusicplayer.data.sync.archive.budget.SyncArchiveMetadataLimits
 import org.junit.Assert.*
 import org.junit.Rule
@@ -100,7 +101,7 @@ class SyncLegacyLyricCaptureBudgetTest {
         val directory = temporary.newFolder()
         val song = SyncSong(id = 1, originalLyric = "x".repeat(SyncArchiveLimits.MAX_LEGACY_SOURCE_RAW_BYTES.toInt()))
         val limits = SyncArchiveMetadataLimits(maxPayloadBytes = 2 * SyncArchiveLimits.MAX_LEGACY_SOURCE_RAW_BYTES)
-        val failure = assertThrows(IllegalArgumentException::class.java) {
+        val failure = assertThrows(SyncArchiveCapacityException::class.java) {
             SyncLegacyLyricArchive(SyncArchiveCache(directory), limits).capture(SyncData(lyricOverrides = listOf(song)))
         }
         assertEquals("Legacy lyric source exceeds raw budget", failure.message)

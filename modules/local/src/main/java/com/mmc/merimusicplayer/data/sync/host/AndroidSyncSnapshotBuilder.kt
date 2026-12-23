@@ -41,6 +41,8 @@ internal class AndroidSyncSnapshotBuilder(
         val localPlaylistPlaybackSnapshot = localPlaylistPlaybackStatsRepo.syncSnapshot()
         val syncBiliVideoSkipRules = videoSkipRules()
 
+        // 账本会随每次导入和应用增长，定期整理放在同步前，快照和归档都只处理整理后的内容
+        storage.compactLegacyLyrics()
         val data = SyncData(
             deviceId = deviceId,
             deviceName = getDeviceName(),

@@ -6,8 +6,9 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import com.mmc.merimusicplayer.data.sync.archive.v4.SyncArchiveV4Format
 import com.mmc.merimusicplayer.data.sync.archive.v4.SyncArchiveV4Ref
 
@@ -66,8 +67,13 @@ internal class SyncArchiveCache(private val directory: File) {
     private fun writeAtomic(target: File, bytes: ByteArray) {
         val temp = File.createTempFile("sync-", ".tmp", directory)
         try {
-            FileOutputStream(temp).use { stream -> stream.write(bytes); stream.fd.sync() }
-            if (!temp.renameTo(target)) throw IOException("Unable to commit sync cache object")
+            // 内容每次读取都按哈希核对，断电写坏的缓存会当作不存在，不必逐个落盘
+            temp.writeBytes(bytes)
+            try {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (error: IOException) {
+                throw IOException("Unable to commit sync cache object", error)
+            }
         } finally { temp.delete() }
     }
 

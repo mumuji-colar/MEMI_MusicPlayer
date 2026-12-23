@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.coroutines.coroutineContext
+import com.mmc.merimusicplayer.data.sync.archive.budget.SyncArchiveCapacityException
 import com.mmc.merimusicplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import com.mmc.merimusicplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 import com.mmc.merimusicplayer.data.model.sync.SyncResult
@@ -361,6 +362,7 @@ internal class SyncProtocolUpgradeViewModel(
 
     private companion object {
         val FailureMessages = mapOf<Class<out Exception>, Int>(
+            SyncArchiveCapacityException::class.java to CoreCommonR.string.sync_capacity_exceeded,
             SyncStorageUnavailableException::class.java to CoreCommonR.string.sync_secure_storage_unavailable,
             WebDavAuthException::class.java to CoreCommonR.string.webdav_auth_failed,
             TokenExpiredException::class.java to CoreCommonR.string.github_token_expired_message,

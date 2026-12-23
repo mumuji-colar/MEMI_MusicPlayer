@@ -2,6 +2,8 @@ package com.mmc.merimusicplayer.data.sync.archive
 
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
 import java.security.MessageDigest
 
@@ -42,7 +44,11 @@ internal class SyncRetainedLegacySource(directory: File) {
                 DigestInputStream(input.inputStream(), digest).use { it.copyTo(output) }
                 output.fd.sync()
             }
-            check(temporary.renameTo(file)) { "Unable to retain legacy lyric source" }
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (error: Exception) {
+                throw IllegalStateException("Unable to retain legacy lyric source", error)
+            }
             return digest.digest().joinToString("") { "%02x".format(it) }
         } finally {
             temporary.delete()

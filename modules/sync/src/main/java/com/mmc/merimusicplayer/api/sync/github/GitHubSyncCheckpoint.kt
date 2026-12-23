@@ -3,6 +3,8 @@ package com.mmc.merimusicplayer.api.sync.github
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /** 检查点只保存已确认的 Git 对象标识，不保存令牌或歌曲正文 */
@@ -102,7 +104,11 @@ internal class GitHubSyncCheckpoint(
                 output.write(text.toByteArray(Charsets.UTF_8))
                 output.fd.sync()
             }
-            if (!temporary.renameTo(file)) throw IOException("Cannot publish GitHub staging checkpoint")
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (error: IOException) {
+                throw IOException("Cannot publish GitHub staging checkpoint", error)
+            }
         } finally {
             temporary.delete()
         }
