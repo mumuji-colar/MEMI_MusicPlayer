@@ -39,6 +39,14 @@
 2. `modules/download/runtime`：下载存储/迁移栈（165 个上游文件本地缺失），如要做下载相关功能再对齐。
 3. 设置页面 UI：MEMI 保留自己的 11 个一级入口聚合与 Mochi 视觉，不跟随上游页面拆分；只同步通用设置注册/搜索/图标层。
 
+## 已移植的上游修复
+
+- **#1069（本地编辑写权限与保留已保存修改）**：2026-12-23 移植。
+  - 媒体写入栈：`LocalMediaSupport`、`SidecarWriter`、`EditableMetadataWriter`、`LocalMediaCompanionTransaction`、`ResolvedLocalMediaSource`、`SharedAudioPathWriteTarget`、`DocumentTree`、`LocalFileMetadata`、`QueriedContentInfo` 及对应测试按上游补丁更新。
+  - 写权限与 UI：`LocalMediaWriteAccess.planSidecars`、`LocalCurationWriteAccess` 单曲授权校验、`NowPlayingSongEditOwner`/`EditSongInfoSheet`/`NowPlayingViewModel` 的填词与保存前授权、保存忙碌态、非阻塞失败提示。
+  - 本地旧播放持久化层：`PlayerManagerPersistenceExtensions`/`PlayerManagerManualMetadataApply` 对单曲编辑接受 `SIDECAR_ONLY`（仍提示），本地歌词目录同步在 `NonCancellable` 内完成，不再依赖可能已结束的播放 `ioScope`；`resolveLocalSidecarWriteSong` 对齐可写侧文件与文件名回退。
+  - 未移植：`LocalMediaWriteAccessPlanTest` 的新增用例（本地测试版本较旧、上下文冲突）及依赖上游新 `PlayerManager.localAssets` 架构的回归测试；本地旧 `PlayerManagerLocalMetadataEditRegressionTest` 中通过 `LocalMediaSupportFacadeInspectKt` 静态 mock 的用例在 Plan B 后仍按旧内部类名编写，需后续单独更新。
+
 ## 同步方法
 
 1. 确认目标上游提交（建议选 release 或 `upstream/master` 的快照），记录到本文件。

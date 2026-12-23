@@ -112,8 +112,7 @@ internal suspend fun PlayerManager.applyManualMetadataSelection(
                             coverReference = coverReference
                         )) LocalMediaMetadataWriteOutcome.SUCCESS else LocalMediaMetadataWriteOutcome.FAILED
                 }
-                if (outcome != LocalMediaMetadataWriteOutcome.SUCCESS) {
-                    showLocalEditableMetadataWriteFeedback(outcome, PlayerDownloadedMetadataSyncOutcome.NOT_DOWNLOADED)
+                if (!acceptSingleSongWrite(outcome)) {
                     return@withContext false
                 }
             }

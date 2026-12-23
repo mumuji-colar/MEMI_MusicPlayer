@@ -3,6 +3,9 @@
 package com.mmc.merimusicplayer.core.player.persistence
 
 import com.mmc.merimusicplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
+import androidx.core.net.toUri
+import com.mmc.merimusicplayer.common.coroutines.runCatchingNonCancellation
+import com.mmc.merimusicplayer.data.identity.localFileNameFromFileReference
 import com.mmc.merimusicplayer.data.identity.sameIdentityAs
 import com.mmc.merimusicplayer.data.identity.stableKey
 import com.mmc.merimusicplayer.data.settings.playback.sanitized
@@ -57,6 +60,8 @@ import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport
 import com.mmc.merimusicplayer.data.local.media.LocalSongSupport
 import com.mmc.merimusicplayer.data.local.media.CustomSongCoverStorage
 import com.mmc.merimusicplayer.data.local.media.isMediaStoreCoverReference
+import com.mmc.merimusicplayer.data.local.media.inspection.sidecarContentFileName
+import com.mmc.merimusicplayer.data.local.media.source.ResolvedLocalMediaSource
 import com.mmc.merimusicplayer.data.model.auth.SavedCookieAuthState
 import com.mmc.merimusicplayer.lyrics.offset.rebaseLyricUserOffsetMs
 import com.mmc.merimusicplayer.lyrics.offset.saturatingAddLyricOffsetMs
@@ -658,7 +663,7 @@ internal suspend fun PlayerManager.writeLocalEditableMetadata(
     writeCover: Boolean = coverReference != null,
     writeLyrics: Boolean = false
 ): LocalMediaMetadataWriteOutcome {
-    val writableSong = resolveLocalSidecarWriteSong(song)
+    val writableSong = resolveLocalSidecarWriteSong(song, sidecarsOnly = false)
         ?.takeIf { LocalSongSupport.isLocalSong(it, application) }
         ?: return LocalMediaMetadataWriteOutcome.NOT_WRITABLE
     val writeSong = if (writeLyrics) {
@@ -706,9 +711,11 @@ private suspend fun PlayerManager.completeUnknownLocalWriteLyrics(song: SongItem
 }
 
 private suspend fun PlayerManager.resolveLocalMetadataWriteReference(
-    song: SongItem
+    song: SongItem,
+    sidecarsOnly: Boolean
 ): String? {
-    val sourceContext = localMediaSourceContext(song)
+    val file = if (sidecarsOnly) ResolvedLocalMediaSource.writableSidecarFile(application, song) else null
+    val sourceContext = file ?: localMediaSourceContext(song)
     val directReference = sourceContext?.reference
     if (directReference != null) {
         return PlayerDependencies.downloads.resolvePermittedLocalPlaybackUri(
@@ -721,15 +728,26 @@ private suspend fun PlayerManager.resolveLocalMetadataWriteReference(
     return PlayerDependencies.downloads.getLocalPlaybackUri(application, song)
 }
 
-internal suspend fun PlayerManager.resolveLocalSidecarWriteSong(song: SongItem): SongItem? {
-    val playbackReference = resolveLocalMetadataWriteReference(song) ?: return null
+internal suspend fun PlayerManager.resolveLocalSidecarWriteSong(song: SongItem, sidecarsOnly: Boolean = true): SongItem? {
+    val playbackReference = resolveLocalMetadataWriteReference(song, sidecarsOnly) ?: return null
     return song.copy(
         mediaUri = playbackReference,
         localFilePath = if (playbackReference.startsWith('/')) playbackReference else null,
-        localFileName = song.localFileName
-            ?: playbackReference.substringAfterLast('/').takeIf(String::isNotBlank)
+        localFileName = song.localFileName?.takeIf(String::isNotBlank)
+            ?: localFileNameFromFileReference(playbackReference)
+            ?: sidecarContentFileName(application, playbackReference.toUri())
     )
 }
+
+internal fun PlayerManager.acceptSingleSongWrite(outcome: LocalMediaMetadataWriteOutcome): Boolean {
+    if (outcome == LocalMediaMetadataWriteOutcome.SUCCESS) return true
+    showLocalEditableMetadataWriteFeedback(outcome, PlayerDownloadedMetadataSyncOutcome.NOT_DOWNLOADED)
+    // 侧载已校验并提交，单曲编辑应更新播放队列，批量嵌入仍需确认音频写入成功
+    return isAcceptedSingleSongWriteOutcome(outcome)
+}
+
+internal fun isAcceptedSingleSongWriteOutcome(outcome: LocalMediaMetadataWriteOutcome): Boolean =
+    outcome == LocalMediaMetadataWriteOutcome.SUCCESS || outcome == LocalMediaMetadataWriteOutcome.SIDECAR_ONLY
 
 internal fun PlayerManager.showLocalEditableMetadataWriteFeedback(
     outcome: LocalMediaMetadataWriteOutcome,
@@ -987,12 +1005,7 @@ internal suspend fun PlayerManager.updateSongCustomInfoImpl(
                     writeCover = shouldWriteCoverToAudio,
                     writeLyrics = writeLyrics
                 )
-                if (localWriteOutcome != LocalMediaMetadataWriteOutcome.SUCCESS) {
-                    showLocalEditableMetadataWriteFeedback(
-                        outcome = localWriteOutcome,
-                        downloadSyncOutcome =
-                            PlayerDownloadedMetadataSyncOutcome.NOT_DOWNLOADED
-                    )
+                if (!acceptSingleSongWrite(localWriteOutcome)) {
                     return@runSongMetadataMutation false
                 }
             } else if (isLocalSong) {
@@ -1390,18 +1403,21 @@ internal suspend fun PlayerManager.updateSongLyricsAndTranslationImpl(
     )
     val isLocalSong = LocalSongSupport.isLocalSong(updatedSong, application)
     val sidecarsWritten = if (isLocalSong && writeLocalMetadata) {
-        val sidecarSong = resolveLocalSidecarWriteSong(updatedSong)
+        val sidecarSong = resolveLocalSidecarWriteSong(updatedSong, sidecarsOnly = false)
         if (sidecarSong == null) {
             false
         } else {
-            runCatching {
-                writeLocalEditableMetadata(
+            try {
+                val outcome = writeLocalEditableMetadata(
                     song = sidecarSong,
                     coverReference = sidecarSong.customCoverUrl,
                     writeCover = false,
                     writeLyrics = true
-                ) == LocalMediaMetadataWriteOutcome.SUCCESS
-            }.getOrElse { error ->
+                )
+                acceptSingleSongWrite(outcome)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 NPLogger.w(
                     "PlayerManager",
                     "本地歌词与嵌入元数据同步写入失败: ${error.message}"
@@ -1484,47 +1500,61 @@ internal suspend fun PlayerManager.updateSongLyricsAndTranslationImpl(
         return@runSongMetadataMutation false
     }
 
-    // queue/current-song state is published immediately; catalog fanout stays off the editor's critical path
-    ioScope.launch {
-        runSongMetadataMutation {
-            runCatching {
-                runLocalPlaylistMutationSafely("updateSongLyricsAndTranslation") {
-                    withContext(Dispatchers.IO) {
-                        localRepo.updateSongMetadata(
-                            originalSong = songToUpdate,
-                            newSongInfo = latestSong,
-                            triggerSync = true
-                        )
-                    }
-                }
-                if (
-                    shouldSyncDownloadedMetadataAfterLyricsUpdate(
-                        writeLocalMetadata = writeLocalMetadata,
-                        isLocalSong = isLocalSong,
-                        syncDownloadedMetadata = syncDownloadedMetadata
-                    )
-                ) {
-                    PlayerDependencies.downloads.syncDownloadedSongMetadata(latestSong)
-                }
-                PlayerDependencies.repositories.playHistoryRepo.updateSongMetadata(songToUpdate, latestSong)
-                PlayerDependencies.repositories.playlistUsageRepo.syncLocalEntries(
-                    playlists = localRepo.playlists.value,
-                    localFilesCoverCandidates = downloadedLocalFilesCoverCandidates(),
-                    resolveLocalMetadataFallback = false
+    val updateCatalog: suspend () -> Unit = {
+        runLocalPlaylistMutationSafely("updateSongLyricsAndTranslation") {
+            withContext(Dispatchers.IO) {
+                localRepo.updateSongMetadata(
+                    originalSong = songToUpdate,
+                    newSongInfo = latestSong,
+                    triggerSync = true
                 )
-                persistState()
-                NPLogger.d(
-                    "PlayerManager",
-                    "歌词更新已同步到本地仓库: id=${latestSong.id}, " +
-                        "lyric=${latestSong.matchedLyric?.take(32)}, " +
-                        "translated=${latestSong.matchedTranslatedLyric?.take(32)}"
-                )
-            }.onFailure { error ->
+            }
+        }
+        if (
+            shouldSyncDownloadedMetadataAfterLyricsUpdate(
+                writeLocalMetadata = writeLocalMetadata,
+                isLocalSong = isLocalSong,
+                syncDownloadedMetadata = syncDownloadedMetadata
+            )
+        ) {
+            PlayerDependencies.downloads.syncDownloadedSongMetadata(latestSong)
+        }
+        PlayerDependencies.repositories.playHistoryRepo.updateSongMetadata(songToUpdate, latestSong)
+        PlayerDependencies.repositories.playlistUsageRepo.syncLocalEntries(
+            playlists = localRepo.playlists.value,
+            localFilesCoverCandidates = downloadedLocalFilesCoverCandidates(),
+            resolveLocalMetadataFallback = false
+        )
+        persistState()
+        NPLogger.d(
+            "PlayerManager",
+            "歌词更新已同步到本地仓库: id=${latestSong.id}, " +
+                "lyric=${latestSong.matchedLyric?.take(32)}, " +
+                "translated=${latestSong.matchedTranslatedLyric?.take(32)}"
+        )
+    }
+    if (isLocalSong) {
+        // 本地文件已提交，持锁交给各仓库，避免播放会话结束时丢掉整个更新
+        withContext(NonCancellable) {
+            runCatchingNonCancellation { updateCatalog() }.onFailure { error ->
                 NPLogger.e(
                     "PlayerManager",
-                    "歌词更新后台同步失败: ${error.message}",
+                    "歌词更新同步到本地仓库失败: ${error.message}",
                     error
                 )
+            }
+        }
+    } else {
+        // queue/current-song state is published immediately; catalog fanout stays off the editor's critical path
+        ioScope.launch {
+            runSongMetadataMutation {
+                runCatching { updateCatalog() }.onFailure { error ->
+                    NPLogger.e(
+                        "PlayerManager",
+                        "歌词更新后台同步失败: ${error.message}",
+                        error
+                    )
+                }
             }
         }
     }
