@@ -12,12 +12,14 @@ import com.mmc.merimusicplayer.data.model.playlist.LocalPlaylistSongAddResult
 import com.mmc.merimusicplayer.data.model.playlist.LocalPlaylist
 import com.mmc.merimusicplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import com.mmc.merimusicplayer.data.model.SongItem
+import com.mmc.merimusicplayer.ui.feedback.AppFeedback
 import com.mmc.merimusicplayer.ui.feedback.showMemiSnackbar
 import com.mmc.merimusicplayer.R as AppR
 
+/** 批量导出的结果提示；[SnackbarHostState] 传 null 表示所在页面没有自己的提示位置，改走全局反馈 */
 internal fun CoroutineScope.showPlaylistBatchExportCreatedResult(
     context: Context,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     result: Result<LocalPlaylist>
 ) {
@@ -35,7 +37,7 @@ internal fun CoroutineScope.showPlaylistBatchExportCreatedResult(
 
 internal fun CoroutineScope.showPlaylistBatchExportAddedResult(
     context: Context,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     targetPlaylistId: Long,
     targetPlaylistName: String,
@@ -57,7 +59,7 @@ internal fun CoroutineScope.showPlaylistBatchExportAddedResult(
 
 internal fun CoroutineScope.showPlaylistBatchExportCreatedPlaylist(
     context: Context,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     playlist: LocalPlaylist
 ) {
@@ -74,7 +76,7 @@ internal fun CoroutineScope.showPlaylistBatchExportCreatedPlaylist(
 
 internal fun CoroutineScope.showPlaylistBatchExportAddedSongs(
     context: Context,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     targetPlaylistId: Long,
     targetPlaylistName: String,
@@ -97,16 +99,19 @@ internal fun CoroutineScope.showPlaylistBatchExportAddedSongs(
 
 internal fun CoroutineScope.showPlaylistBatchExportFailure(
     context: Context,
-    snackbarHostState: SnackbarHostState
+    snackbarHostState: SnackbarHostState?
 ) {
-    launch {
-        snackbarHostState.showMemiSnackbar(context.getString(CoreCommonR.string.playlist_export_failed))
+    val message = context.getString(CoreCommonR.string.playlist_export_failed)
+    if (snackbarHostState == null) {
+        AppFeedback.show(context, message)
+    } else {
+        launch { snackbarHostState.showMemiSnackbar(message) }
     }
 }
 
 private fun CoroutineScope.showPlaylistBatchExportSnackbar(
     context: Context,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     targetPlaylistName: String,
     addedSongs: List<SongItem>,
     undoOperation: suspend () -> Boolean
@@ -118,23 +123,35 @@ private fun CoroutineScope.showPlaylistBatchExportSnackbar(
         addedCount,
         targetPlaylistName
     )
+    val undoLabel = context.getString(CoreCommonR.string.playlist_batch_export_undo)
+    if (snackbarHostState == null) {
+        AppFeedback.showWithAction(context = context, message = message, actionLabel = undoLabel) {
+            AppFeedback.show(context, undoPlaylistBatchExport(context, targetPlaylistName, undoOperation))
+        }
+        return
+    }
     launch {
         val result = snackbarHostState.showMemiSnackbar(
             message = message,
-            actionLabel = context.getString(CoreCommonR.string.playlist_batch_export_undo),
+            actionLabel = undoLabel,
             withDismissAction = true,
             duration = SnackbarDuration.Long
         )
         if (result != SnackbarResult.ActionPerformed) return@launch
+        snackbarHostState.showMemiSnackbar(undoPlaylistBatchExport(context, targetPlaylistName, undoOperation))
+    }
+}
 
-        val undoSucceeded = runLocalPlaylistMutationSafely("undoPlaylistBatchExport") {
-            undoOperation()
-        }.getOrDefault(false)
-        val undoMessage = if (undoSucceeded) {
-            context.getString(CoreCommonR.string.playlist_batch_export_undone, targetPlaylistName)
-        } else {
-            context.getString(CoreCommonR.string.playlist_batch_export_undo_failed)
-        }
-        snackbarHostState.showMemiSnackbar(undoMessage)
+/** 返回撤销结果的提示文字 */
+private suspend fun undoPlaylistBatchExport(
+    context: Context,
+    targetPlaylistName: String,
+    undoOperation: suspend () -> Boolean
+): String {
+    val undone = runLocalPlaylistMutationSafely("undoPlaylistBatchExport", undoOperation).getOrDefault(false)
+    return if (undone) {
+        context.getString(CoreCommonR.string.playlist_batch_export_undone, targetPlaylistName)
+    } else {
+        context.getString(CoreCommonR.string.playlist_batch_export_undo_failed)
     }
 }

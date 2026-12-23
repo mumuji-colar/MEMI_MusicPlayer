@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.disabled
@@ -166,15 +167,17 @@ fun WaveformSlider(
         waveProgress,
         isWaitingPulseAnimating,
         isWaveAnimating,
-        isProgressPredicting
+        isProgressPredicting,
+        animationsEnabled
     ) {
-        if (!isWaitingPulseAnimating && !isWaveAnimating) return@LaunchedEffect
+        if (!animationsEnabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             waveProgress.resetFrameAnchor()
             val anchorPhase = phase
             var anchorFrameNs = 0L
             var lastRenderedFrameNs = 0L
-            while (isActive) {
+            // 暂停和拖动立刻停止进度预测，波形继续移动到收平为止
+            while (isActive && (isWaitingPulseAnimating || isWaveAnimating || animatedAmplitude > 0f)) {
                 // 状态必须在帧回调内写入，协程恢复后再写会落到下一帧，和其它动画错开一个 vsync
                 withFrameNanos { frameNs ->
                     if (!isNewAmbientFrameSlot(lastRenderedFrameNs, frameNs, AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS)) {
@@ -265,6 +268,7 @@ fun WaveformSlider(
             .height(48.dp)
             .then(dragModifier)
             .then(accessibilityModifier)
+            .graphicsLayer()
     ) {
         val centerY = size.height / 2
         val progressValue = if (isProgressPredicting) {

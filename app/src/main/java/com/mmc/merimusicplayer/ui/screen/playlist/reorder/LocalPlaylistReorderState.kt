@@ -26,9 +26,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.mmc.merimusicplayer.ui.screen.playlist.localPlaylistReorderScrollFraction
+import com.mmc.merimusicplayer.ui.navigation.LocalAppDragBounds
 import com.mmc.merimusicplayer.ui.navigation.LocalAppDragOverlay
-import com.mmc.merimusicplayer.ui.navigation.LocalBottomTabBarBoundsInRoot
-import com.mmc.merimusicplayer.ui.navigation.LocalMiniPlayerBoundsInRoot
 import org.burnoutcrew.reorderable.DragCancelledAnimation
 import org.burnoutcrew.reorderable.ItemPosition
 import org.burnoutcrew.reorderable.SpringDragCancelledAnimation
@@ -45,8 +44,7 @@ internal fun rememberLocalPlaylistReorderState(
     val currentOnDragEnd = rememberUpdatedState(onDragEnd)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val currentBottomTabBounds = rememberUpdatedState(LocalBottomTabBarBoundsInRoot.current)
-    val currentMiniPlayerBounds = rememberUpdatedState(LocalMiniPlayerBoundsInRoot.current)
+    val currentDragBounds by rememberUpdatedState(LocalAppDragBounds.current)
     val currentDragOverlayAvailable = rememberUpdatedState(LocalAppDragOverlay.current != null)
     return remember(listState, scope, density) {
         LocalPlaylistReorderState(
@@ -54,7 +52,7 @@ internal fun rememberLocalPlaylistReorderState(
             scope = scope,
             scrollThreshold = with(density) { PlaylistReorderScrollThreshold.toPx() },
             scrollSpeed = with(density) { PlaylistReorderScrollSpeed.toPx() },
-            bottomControlBoundsInRoot = { currentMiniPlayerBounds.value ?: currentBottomTabBounds.value },
+            bottomControlBoundsInRoot = { currentDragBounds.value.let { it.miniPlayer ?: it.bottomTabBar } },
             dragOverlayAvailable = { currentDragOverlayAvailable.value },
             onMove = { from, to -> currentOnMove.value(from, to) },
             canDragOver = { target, dragging ->

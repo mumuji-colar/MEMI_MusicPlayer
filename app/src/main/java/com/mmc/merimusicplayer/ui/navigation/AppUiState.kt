@@ -23,12 +23,13 @@ package com.mmc.merimusicplayer.ui.navigation
  * Created: 2025/8/19
  */
 
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.unit.dp
 
 val LocalMiniPlayerHeight = compositionLocalOf { 0.dp }
 
-val LocalMiniPlayerBoundsInRoot = compositionLocalOf<Rect?> { null }
-
-val LocalBottomTabBarBoundsInRoot = compositionLocalOf<Rect?> { null }
+internal val LocalAppDragBounds = compositionLocalOf<State<AppDragBounds>> {
+    mutableStateOf(AppDragBounds(null, null))
+}

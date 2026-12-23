@@ -1,6 +1,13 @@
 package com.mmc.merimusicplayer.ui.settings
 
+import android.content.pm.PackageManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import com.mmc.merimusicplayer.core.player.service.notification.FlymeStatusBarLyricSupport
+import com.mmc.merimusicplayer.data.settings.AutoSettingsSchema
+import com.mmc.merimusicplayer.util.platform.supportsTabletNavigationBarHiding
 
 /** `status_bar_lyrics_enabled`，定义见 AutoSettingsSchema.lyrics.statusBarLyrics。 */
 internal const val STATUS_BAR_LYRICS_SETTING_KEY = "status_bar_lyrics_enabled"
@@ -26,6 +33,23 @@ internal val retiredSettingKeys: Set<String> = setOf(
     "liquid_glass_enabled"
 )
 
-/** 当前设备上不提供入口的设置项；设备能力不会在运行期改变，解析一次即可。 */
-internal val unavailableSettingKeys: Set<String> =
+private val staticUnavailableSettingKeys: Set<String> =
     resolveUnavailableSettingKeys(FlymeStatusBarLyricSupport.isSupported) + retiredSettingKeys
+
+internal fun unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported: Boolean): Set<String> =
+    if (tabletNavigationBarHidingSupported) staticUnavailableSettingKeys
+    else staticUnavailableSettingKeys + AutoSettingsSchema.general.hideTabletNavigationBar.key
+
+@Composable
+internal fun rememberUnavailableSettingKeys(): Set<String> {
+    val context = LocalContext.current
+    val isAutomotive = remember(context) {
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
+    }
+    // 折叠屏切换内外屏或进入车载模式时，设置列表和搜索都要重新判断
+    val configuration = LocalConfiguration.current
+    val supported = supportsTabletNavigationBarHiding(
+        configuration.smallestScreenWidthDp, configuration.uiMode, isAutomotive
+    )
+    return remember(supported) { unavailableSettingKeysForDevice(supported) }
+}

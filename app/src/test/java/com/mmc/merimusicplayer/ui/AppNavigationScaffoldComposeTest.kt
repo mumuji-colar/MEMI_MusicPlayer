@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,11 +43,12 @@ import com.mmc.merimusicplayer.data.model.SongItem
 import com.mmc.merimusicplayer.data.model.settings.appearance.UiStyle
 import com.mmc.merimusicplayer.navigation.Destinations
 import com.mmc.merimusicplayer.ui.navigation.AppBottomBarPresentation
+import com.mmc.merimusicplayer.ui.navigation.AppDragBounds
 import com.mmc.merimusicplayer.ui.navigation.AppMiniPlayerPresentation
 import com.mmc.merimusicplayer.ui.navigation.AppNavigationScaffold
-import com.mmc.merimusicplayer.ui.navigation.LocalBottomTabBarBoundsInRoot
-import com.mmc.merimusicplayer.ui.navigation.LocalMiniPlayerBoundsInRoot
+import com.mmc.merimusicplayer.ui.navigation.LocalAppDragBounds
 import com.mmc.merimusicplayer.ui.navigation.LocalMiniPlayerHeight
+import com.mmc.merimusicplayer.ui.screen.playlist.reorder.rememberLocalPlaylistReorderState
 import com.mmc.merimusicplayer.ui.theme.MemiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -79,6 +81,26 @@ class AppNavigationScaffoldComposeTest {
     private var observedDensity = 1f
     private var expandRequests = 0
     private val barFrames = mutableListOf<BarFrame>()
+
+    @Test
+    fun movingPlaybackControlsDoNotRecomposeAnIdlePlaylist() {
+        val bounds = mutableStateOf(AppDragBounds(null, null))
+        var compositions = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAppDragBounds provides bounds) {
+                rememberLocalPlaylistReorderState(onMove = { _, _ -> })
+                SideEffect { compositions++ }
+            }
+        }
+        val initial = composeRule.runOnIdle { compositions }
+        assertTrue(initial > 0)
+        for (top in listOf(760f, 720f, 680f)) {
+            composeRule.runOnIdle {
+                bounds.value = AppDragBounds(Rect(10f, top, 350f, top + 60f), null)
+            }
+            composeRule.runOnIdle { assertEquals(initial, compositions) }
+        }
+    }
 
     @Test
     fun playbackOverlayHidesTheBottomBarAndClosingRestoresTabClicks() {
@@ -299,8 +321,7 @@ class AppNavigationScaffoldComposeTest {
                         onExpandNowPlaying = { expandRequests++ }
                     ) { layoutInsets ->
                         val miniPlayerHeight = LocalMiniPlayerHeight.current
-                        val tabBarBounds = LocalBottomTabBarBoundsInRoot.current
-                        val miniPlayerBounds = LocalMiniPlayerBoundsInRoot.current
+                        val (miniPlayerBounds, tabBarBounds) = LocalAppDragBounds.current.value
                         val density = LocalDensity.current.density
                         SideEffect {
                             observedLayoutInsets = layoutInsets

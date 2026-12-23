@@ -2,6 +2,7 @@ package com.mmc.merimusicplayer.activity
 
 import android.content.pm.ActivityInfo
 import com.mmc.merimusicplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
+import com.mmc.merimusicplayer.util.platform.supportsTabletNavigationBarHiding
 
 internal data class NowPlayingOrientationState(
     val playerOpen: Boolean = false,
@@ -37,8 +38,12 @@ internal data class NowPlayingOrientationState(
 internal fun shouldHideTabletNavigationBar(
     smallestScreenWidthDp: Int,
     isLandscape: Boolean,
-    safeModeActive: Boolean
-): Boolean = smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP && isLandscape && !safeModeActive
+    safeModeActive: Boolean,
+    hideRequested: Boolean,
+    uiMode: Int,
+    isAutomotive: Boolean
+): Boolean = hideRequested && isLandscape && !safeModeActive &&
+    supportsTabletNavigationBarHiding(smallestScreenWidthDp, uiMode, isAutomotive)
 
 /**
  * 手机横屏播放页是否隐藏状态栏（沉浸式）。

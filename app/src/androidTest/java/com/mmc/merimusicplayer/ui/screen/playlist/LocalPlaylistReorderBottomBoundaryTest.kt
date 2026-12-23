@@ -72,8 +72,7 @@ import com.mmc.merimusicplayer.ui.effect.glass.rememberAdvancedGlassBackdrop
 import com.mmc.merimusicplayer.ui.navigation.AppBottomBarPresentation
 import com.mmc.merimusicplayer.ui.navigation.AppMiniPlayerPresentation
 import com.mmc.merimusicplayer.ui.navigation.AppNavigationScaffold
-import com.mmc.merimusicplayer.ui.navigation.LocalBottomTabBarBoundsInRoot
-import com.mmc.merimusicplayer.ui.navigation.LocalMiniPlayerBoundsInRoot
+import com.mmc.merimusicplayer.ui.navigation.LocalAppDragBounds
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -534,8 +533,9 @@ class LocalPlaylistReorderBottomBoundaryTest {
                                 onMainTabSelected = { tabSelectionCount++ },
                                 onExpandNowPlaying = { miniPlayerExpansionCount++ }
                             ) {
-                                observedTabBounds = LocalBottomTabBarBoundsInRoot.current
-                                observedMiniPlayerBounds = LocalMiniPlayerBoundsInRoot.current
+                                val (miniPlayerBounds, tabBarBounds) = LocalAppDragBounds.current.value
+                                observedTabBounds = tabBarBounds
+                                observedMiniPlayerBounds = miniPlayerBounds
                                 val navController = rememberNavController()
                                 NavHost(navController, startDestination = FixtureRoute) {
                                     composable(FixtureRoute) {

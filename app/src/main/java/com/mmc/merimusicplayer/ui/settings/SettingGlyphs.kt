@@ -138,6 +138,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "ui_density_scale" -> g(Icons.Rounded.AspectRatio, Blue)
     "playback_service_idle_shutdown_minutes" -> g(Icons.Rounded.PowerSettingsNew, Red)
     "prefer_high_refresh_rate" -> g(Icons.Rounded.Speed, Orange)
+    "hide_tablet_navigation_bar" -> g(Icons.Rounded.Fullscreen, Indigo)
     "always_record_logs_enabled" -> g(Icons.Rounded.BugReport, Graphite)
     "internationalization_enabled", "internationalization" -> g(Icons.Rounded.Language, Teal)
     "language" -> g(Icons.Rounded.Translate, Blue)

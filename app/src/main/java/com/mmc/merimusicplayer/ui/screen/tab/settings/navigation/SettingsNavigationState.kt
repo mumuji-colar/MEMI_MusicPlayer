@@ -35,6 +35,7 @@ import com.mmc.merimusicplayer.ui.screen.tab.settings.page.searchSettingsEntries
 import com.mmc.merimusicplayer.ui.screen.tab.settings.page.settingsSearchScrollAnchor
 import com.mmc.merimusicplayer.ui.util.currentWindowWidthDp
 import com.mmc.merimusicplayer.ui.theme.MemiDesign
+import com.mmc.merimusicplayer.ui.settings.rememberUnavailableSettingKeys
 import com.mmc.merimusicplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import kotlin.math.roundToInt
 
@@ -87,10 +88,11 @@ private fun rememberSettingsSearchResults(
     internationalEnabled: Boolean
 ): State<List<SettingsSearchEntry>> {
     val resources = LocalResources.current
+    val unavailableKeys = rememberUnavailableSettingKeys()
     val configurations = Configuration(LocalConfiguration.current) to Configuration(resources.configuration)
     // 宿主 Context 身份不变时，搜索文案和关键词也必须随语言配置刷新
-    val searchEntries = remember(resources, configurations, internationalEnabled) {
-        buildSettingsSearchEntries(resources, internationalEnabled)
+    val searchEntries = remember(resources, configurations, internationalEnabled, unavailableKeys) {
+        buildSettingsSearchEntries(resources, internationalEnabled, unavailableKeys)
     }
     return remember(searchEntries) {
         settingsSearchResultsState(searchEntries, queryState)

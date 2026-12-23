@@ -62,7 +62,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.mmc.merimusicplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -101,15 +100,10 @@ import com.mmc.merimusicplayer.data.model.playback.queue.PlayerQueueDisplayItem
 import com.mmc.merimusicplayer.data.local.playlist.LocalPlaylistRepository
 import com.mmc.merimusicplayer.data.local.playlist.launchLocalPlaylistMutation
 import com.mmc.merimusicplayer.data.local.playlist.system.FavoritesPlaylist
-import com.mmc.merimusicplayer.data.local.playlist.system.LocalFilesPlaylist
 import com.mmc.merimusicplayer.data.local.media.displayArtist
 import com.mmc.merimusicplayer.data.local.media.displayName
 import com.mmc.merimusicplayer.data.model.stableKey
 import com.mmc.merimusicplayer.ui.component.sheet.bottomSheetScrollGuard
-import com.mmc.merimusicplayer.ui.feedback.MemiOverlaySnackbarHost
-import com.mmc.merimusicplayer.ui.component.playlist.PlaylistExportSheet
-import com.mmc.merimusicplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import com.mmc.merimusicplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import com.mmc.merimusicplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import com.mmc.merimusicplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import com.mmc.merimusicplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
@@ -921,12 +915,12 @@ internal fun NowPlayingQueueSheet(
     offlineMode: Boolean,
     allowQueueReorder: Boolean,
     onDismissRequest: () -> Unit,
-    onOpenCurrentPlaybackSource: (() -> Unit)? = null
+    onOpenCurrentPlaybackSource: (() -> Unit)? = null,
+    exportFeedback: QueueExportFeedback? = null
 ) {
     val context = LocalContext.current
     val screenScope = rememberCoroutineScope()
     val localPlaylistRepo = remember(context) { LocalPlaylistRepository.getInstance(context) }
-    val snackbarHostState = remember { SnackbarHostState() }
     val playerPlaylists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val allLocalPlaylists by localPlaylistRepo.playlists.collectAsStateWithLifecycle(
         initialValue = playerPlaylists
@@ -1312,11 +1306,6 @@ internal fun NowPlayingQueueSheet(
                         .padding(end = 20.dp, bottom = 20.dp)
                 )
             }
-
-            MemiOverlaySnackbarHost(
-                hostState = snackbarHostState,
-                applyNavigationBarsPadding = false
-            )
         }
     }
 
@@ -1337,51 +1326,14 @@ internal fun NowPlayingQueueSheet(
     }
 
     if (showExportSheet) {
-        PlaylistExportSheet(
-            title = stringResource(CoreCommonR.string.playlist_export_to_local),
-            playlists = allLocalPlaylists.filterNot {
-                LocalFilesPlaylist.isSystemPlaylist(it, context)
-            },
-            selectedCount = selectedSongs.size,
+        NowPlayingQueueExportSheet(
+            songs = selectedSongs,
+            playlists = allLocalPlaylists,
+            repository = localPlaylistRepo,
+            scope = screenScope,
+            feedback = exportFeedback,
             onDismissRequest = { showExportSheet = false },
-            onCreateAndExport = { name ->
-                val songs = selectedSongs
-                screenScope.launchLocalPlaylistMutation(
-                    operation = "createPlaylistFromNowPlayingQueue",
-                    onResult = { result ->
-                        screenScope.showPlaylistBatchExportCreatedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = localPlaylistRepo,
-                            result = result
-                        )
-                    }
-                ) {
-                    localPlaylistRepo.createPlaylistWithSongs(name, songs)
-                }
-                showExportSheet = false
-                dismissQueue()
-            },
-            onExportToPlaylist = { playlist ->
-                val songs = selectedSongs
-                screenScope.launchLocalPlaylistMutation(
-                    operation = "exportSongsFromNowPlayingQueue",
-                    onResult = { result ->
-                        screenScope.showPlaylistBatchExportAddedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = localPlaylistRepo,
-                            targetPlaylistId = playlist.id,
-                            targetPlaylistName = playlist.name,
-                            result = result
-                        )
-                    }
-                ) {
-                    localPlaylistRepo.addSongsToPlaylistWithResult(playlist.id, songs)
-                }
-                showExportSheet = false
-                dismissQueue()
-            }
+            onExported = ::dismissQueue
         )
     }
 }

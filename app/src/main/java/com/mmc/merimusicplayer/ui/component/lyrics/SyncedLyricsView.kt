@@ -169,10 +169,6 @@ internal data class LyricRevealClipBounds(
     val right: Float
 )
 
-internal fun shouldAnimateLyricItemPlacement(): Boolean {
-    return false
-}
-
 internal enum class LyricTranslationTransitionMode {
     MANUAL_EXPANSION,
     PLAYBACK_CHANGE
@@ -687,8 +683,6 @@ fun SyncedLyricsView(
     var isAutoScrolling by remember(lyricScrollSessionKey) { mutableStateOf(false) }
     var lastUserInteracting by remember(lyricScrollSessionKey) { mutableStateOf(false) }
 
-    val animateItemPlacement = shouldAnimateLyricItemPlacement()
-
     val autoScrollTarget = LyricAutoScrollTarget(
         lineIndex = currentIndex,
         lyricsSize = displayLyrics.size
@@ -835,13 +829,6 @@ fun SyncedLyricsView(
                             enabled = handleLyricClick != null || handleLyricLongClick != null,
                             onClick = { handleLyricClick?.invoke(index, sourceLine) },
                             onLongClick = { handleLyricLongClick?.invoke(sourceLine) }
-                        )
-                        .then(
-                            if (animateItemPlacement) {
-                                Modifier.animateItem()
-                            } else {
-                                Modifier.animateItem(placementSpec = null)
-                            }
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

@@ -38,6 +38,15 @@ internal const val ONEPLUS_HIGH_DENSITY_DPI_THRESHOLD = 500
 internal const val ONEPLUS_HIGH_DENSITY_UI_SCALE = 0.95f
 internal const val PHONE_SMALLEST_SCREEN_WIDTH_DP = 600
 
+internal fun isCarUiMode(uiMode: Int): Boolean =
+    uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_CAR
+
+internal fun supportsTabletNavigationBarHiding(
+    smallestScreenWidthDp: Int,
+    uiMode: Int,
+    isAutomotive: Boolean
+): Boolean = smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP && !isCarUiMode(uiMode) && !isAutomotive
+
 internal fun isOnePlusHighDensityDisplay(
     manufacturer: String?,
     brand: String?,

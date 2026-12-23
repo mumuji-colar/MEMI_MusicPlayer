@@ -28,6 +28,7 @@ import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
@@ -139,6 +140,7 @@ import com.mmc.merimusicplayer.core.startup.player.PlayerPreloadedInitializer
 import com.mmc.merimusicplayer.core.startup.safemode.SafeModeRecoveryCoordinator
 import com.mmc.merimusicplayer.data.local.audioimport.LocalAudioImportManager
 import com.mmc.merimusicplayer.data.local.media.LocalMediaSupport
+import com.mmc.merimusicplayer.data.settings.AutoSettingsSchema
 import com.mmc.merimusicplayer.data.settings.SettingsRepository
 import com.mmc.merimusicplayer.data.settings.bootstrap.readBootstrapSettingsSnapshotSync
 import com.mmc.merimusicplayer.core.startup.sync.StartupSyncScheduler
@@ -314,27 +316,6 @@ internal fun LocalizedAppContent(
     )
 }
 
-private fun MainActivity.setMemiContent(
-    safeModeActive: Boolean,
-    content: @Composable () -> Unit
-) {
-    setContent {
-        val configuration = LocalConfiguration.current
-        val hideNavigationBar = shouldHideTabletNavigationBar(
-            smallestScreenWidthDp = configuration.smallestScreenWidthDp,
-            isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            safeModeActive = safeModeActive
-        )
-        CompositionLocalProvider(
-            LocalActivity provides this@setMemiContent,
-            LocalActivityResultRegistryOwner provides this@setMemiContent,
-            LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
-            LocalOverlayNavigationBarHidden provides hideNavigationBar,
-            content = content
-        )
-    }
-}
-
 class MainActivity : ComponentActivity() {
     private val settingsRepository by lazy { SettingsRepository(applicationContext) }
     private val startupCrashReportManager by lazy { StartupCrashReportManager(applicationContext) }
@@ -356,6 +337,9 @@ class MainActivity : ComponentActivity() {
         )
     }
     private var safeModeActive = false
+    private val isAutomotive by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) }
+    private var hideTabletNavigationBar = false
+    private var navigationBarHidden by mutableStateOf(false)
     private var nowPlayingOrientationState = NowPlayingOrientationState()
     private var preferHighRefreshRate = false
     private var nowPlayingShownForRefreshRate = false
@@ -413,6 +397,7 @@ class MainActivity : ComponentActivity() {
         observePreferredHighRefreshRate()
         enableMemiEdgeToEdge()
         applySystemBarVisibility()
+        observeTabletNavigationBarPreference()
         observeImeDismissal()
         window.applyMainWindowBackground(
             StartupThemeResolver.resolveSnapshotUseDark(
@@ -422,7 +407,7 @@ class MainActivity : ComponentActivity() {
         )
 
         if (safeModeActive) {
-            setMemiContent(safeModeActive = safeModeActive) {
+            setMemiContent {
                 val uiDensityScale by settingsRepository.uiDensityScaleFlow
                     .collectAsStateWithLifecycle(initialValue = 1.0f)
                 AppUiDensityRoot(uiDensityScale) {
@@ -450,7 +435,7 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        setMemiContent(safeModeActive = safeModeActive) {
+        setMemiContent {
             var selectedAppLanguage by remember {
                 mutableStateOf(LanguageManager.getCurrentLanguage(this@MainActivity))
             }
@@ -1349,14 +1334,44 @@ class MainActivity : ComponentActivity() {
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
 
+    private fun setMemiContent(content: @Composable () -> Unit) {
+        setContent {
+            CompositionLocalProvider(
+                LocalActivity provides this@MainActivity,
+                LocalActivityResultRegistryOwner provides this@MainActivity,
+                LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
+                LocalOverlayNavigationBarHidden provides navigationBarHidden,
+                content = content
+            )
+        }
+    }
+
+    private fun observeTabletNavigationBarPreference() {
+        if (safeModeActive) return
+        // 在本机偏好读出前始终保留导航栏，避免启动时短暂隐藏车机操作栏
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                settingsRepository.settingFlow(AutoSettingsSchema.general.hideTabletNavigationBar).collect { enabled ->
+                    if (hideTabletNavigationBar != enabled) {
+                        hideTabletNavigationBar = enabled
+                        applySystemBarVisibility()
+                    }
+                }
+            }
+        }
+    }
+
     private fun applySystemBarVisibility() {
         window.applyMemiSystemBarTransparency()
         val configuration = resources.configuration
         val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val hideNavigationBar = shouldHideTabletNavigationBar(
+        navigationBarHidden = shouldHideTabletNavigationBar(
             smallestScreenWidthDp = configuration.smallestScreenWidthDp,
             isLandscape = isLandscape,
-            safeModeActive = safeModeActive
+            safeModeActive = safeModeActive,
+            hideRequested = hideTabletNavigationBar,
+            uiMode = configuration.uiMode,
+            isAutomotive = isAutomotive
         )
         // 手机横屏播放页改成沉浸式：状态栏会横在顶部把整页往下挤
         val hideStatusBar = shouldHideNowPlayingStatusBar(
@@ -1373,7 +1388,7 @@ class MainActivity : ComponentActivity() {
             // 隐藏导航栏时仍允许侧边返回，避免平板首滑只唤出系统栏
             WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         }
-        if (hideNavigationBar) {
+        if (navigationBarHidden) {
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } else {
             controller.show(WindowInsetsCompat.Type.navigationBars())

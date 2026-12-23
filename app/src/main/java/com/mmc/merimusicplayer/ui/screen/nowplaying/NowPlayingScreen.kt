@@ -1938,7 +1938,8 @@ fun NowPlayingScreen(
                                 offlineMode = offlineMode,
                                 allowQueueReorder = playbackProgressSeekEnabled,
                                 onDismissRequest = { showQueueSheet = false },
-                                onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource
+                                onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
+                                exportFeedback = QueueExportFeedback(screenScope, snackbarHostState)
                             )
                         }
 

@@ -196,6 +196,7 @@ import com.mmc.merimusicplayer.ui.screen.nowplaying.MoreOptionsSheet
 import com.mmc.merimusicplayer.ui.screen.nowplaying.MoreOptionsSheetNavigation
 import com.mmc.merimusicplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
 import com.mmc.merimusicplayer.ui.screen.nowplaying.NowPlayingQueueSheet
+import com.mmc.merimusicplayer.ui.screen.nowplaying.QueueExportFeedback
 import com.mmc.merimusicplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import com.mmc.merimusicplayer.ui.screen.nowplaying.PlaybackOutputSheet
 import com.mmc.merimusicplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
@@ -1266,7 +1267,8 @@ fun LyricsScreen(
                     offlineMode = offlineMode,
                     allowQueueReorder = progressSeekEnabled,
                     onDismissRequest = { showQueueSheet = false },
-                    onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource
+                    onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
+                    exportFeedback = QueueExportFeedback(scope, snackbarHostState)
                 )
             }
 
