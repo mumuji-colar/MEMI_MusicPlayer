@@ -40,7 +40,7 @@ class NowPlayingActiveHighlightColorTest {
             composeRule.setContent {
                 targetColor = androidx.compose.runtime.remember { mutableStateOf(oldColor) }
                 val animatedColor = rememberStableNowPlayingActiveContentColor(targetColor.value)
-                SideEffect { renderedColor = animatedColor }
+                SideEffect { renderedColor = animatedColor.value }
             }
 
             advanceFrameAndAwaitIdle()
@@ -82,7 +82,7 @@ class NowPlayingActiveHighlightColorTest {
             composeRule.setContent {
                 targetColor = androidx.compose.runtime.remember { mutableStateOf(oldColor) }
                 val stableColor = rememberStableNowPlayingActiveContentColor(targetColor.value)
-                SideEffect { renderedColor = stableColor }
+                SideEffect { renderedColor = stableColor.value }
             }
 
             advanceFrameAndAwaitIdle()

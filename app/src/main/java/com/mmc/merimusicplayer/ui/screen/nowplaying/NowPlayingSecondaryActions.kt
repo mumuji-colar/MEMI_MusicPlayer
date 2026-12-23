@@ -610,7 +610,10 @@ private fun MoreOptionsSheetContent(
     offlineMode: Boolean
 ) {
     val session = rememberMoreOptionsSheetSession(navigation)
-    val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val currentSong by (
+        LocalNowPlayingSharedPlayback.current?.currentSong
+            ?: PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+        )
     val actualSong = resolveMoreOptionsSong(currentSong, originalSong)
     val isLocalSong = actualSong.isLocalSong()
     val lyricFontScaleTarget = fontSettings.scales.lyricTargetFor(fontSettings.page)
@@ -860,7 +863,10 @@ private fun MoreOptionsBiliVideoSkipPlayingState(
     biliClient: BiliClient,
     currentPosition: Long
 ) {
-    val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
+    val isPlaying by (
+        LocalNowPlayingSharedPlayback.current?.isPlaying
+            ?: PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
+        )
     MoreOptionsBiliVideoSkipTargetState(actualSong, owner, biliClient, currentPosition, isPlaying)
 }
 

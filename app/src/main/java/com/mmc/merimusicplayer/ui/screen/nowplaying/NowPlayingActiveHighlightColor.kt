@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,20 +39,7 @@ internal fun resolveNowPlayingThemeSeedColor(hex: String): Color {
 }
 
 @Composable
-internal fun animateNowPlayingActiveContentColor(targetColor: Color): Color {
-    val color by animateColorAsState(
-        targetValue = targetColor,
-        animationSpec = tween(
-            durationMillis = NowPlayingActiveContentColorTransitionDurationMs,
-            easing = FastOutSlowInEasing
-        ),
-        label = "now-playing-active-content-color"
-    )
-    return color
-}
-
-@Composable
-internal fun rememberStableNowPlayingActiveContentColor(targetColor: Color): Color {
+internal fun rememberStableNowPlayingActiveContentColor(targetColor: Color): State<Color> {
     var settledTargetColor by remember { mutableStateOf(targetColor) }
 
     LaunchedEffect(targetColor) {
@@ -59,7 +47,15 @@ internal fun rememberStableNowPlayingActiveContentColor(targetColor: Color): Col
         settledTargetColor = targetColor
     }
 
-    return animateNowPlayingActiveContentColor(settledTargetColor)
+    // 只在使用高亮色的控件内读取动画值，播放器外层无需逐帧重组
+    return animateColorAsState(
+        targetValue = settledTargetColor,
+        animationSpec = tween(
+            durationMillis = NowPlayingActiveContentColorTransitionDurationMs,
+            easing = FastOutSlowInEasing
+        ),
+        label = "now-playing-active-content-color"
+    )
 }
 
 internal fun resolveNowPlayingActiveIconColor(

@@ -1309,7 +1309,8 @@ private fun rememberNowPlayingCoverPresentation(
 internal fun PassiveNowPlayingCoverImage(
     owner: NowPlayingCoverOwner,
     source: NowPlayingCoverSource,
-    modifier: Modifier
+    modifier: Modifier,
+    flight: NowPlayingLyricsCoverFlight? = null
 ) {
     val request = owner.requestFor(
         NowPlayingCoverRequestInput(source.coverUrl, source.songKey, source.cacheKey, source.clearCover)
@@ -1333,7 +1334,7 @@ internal fun PassiveNowPlayingCoverImage(
             if (bitmap != null) {
                 NowPlayingCoverBitmap(bitmap, source.contentDescription)
             } else {
-                NowPlayingCoverPlaceholder()
+                NowPlayingCoverPlaceholder(flight)
             }
         }
     }
@@ -1423,11 +1424,24 @@ private fun NowPlayingCoverBitmap(bitmap: ImageBitmap, contentDescription: Strin
 }
 
 @Composable
-private fun NowPlayingCoverPlaceholder() {
+private fun NowPlayingCoverPlaceholder(flight: NowPlayingLyricsCoverFlight? = null) {
     Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .then(
+                    if (flight == null) Modifier else Modifier.graphicsLayer {
+                        // 只有底色随封面伸缩，缺图时音符保持端点的固有尺寸
+                        val current = flight.measuredBounds() ?: return@graphicsLayer
+                        val cover = flight.targetBounds(lyrics = false)
+                        scaleX = cover.width.roundToInt() / maxOf(current.width.roundToInt().toFloat(), size.width)
+                        scaleY = cover.height.roundToInt() / maxOf(current.height.roundToInt().toFloat(), size.height)
+                    }
+                )
+        )
         Icon(
             imageVector = Icons.Outlined.MusicNote,
             contentDescription = null,

@@ -8,7 +8,7 @@ import com.mmc.merimusicplayer.data.model.lyrics.LyricEntry
 import com.mmc.merimusicplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import com.mmc.merimusicplayer.lyrics.parser.flattenWordTimedEntries
 import com.mmc.merimusicplayer.lyrics.parser.hasWordTimedEntries
-import com.mmc.merimusicplayer.lyrics.parser.parseNeteaseLyricsAuto
+import com.mmc.merimusicplayer.lyrics.parser.parsePlaybackLyricTimeline
 import com.mmc.merimusicplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import com.mmc.merimusicplayer.lyrics.parser.resolvePreferredLyricContent
 
@@ -66,7 +66,7 @@ private fun resolveLocalOriginalText(
 
 private fun parseAvailableLyric(text: String?): List<LyricEntry> {
     if (text.isNullOrBlank()) return emptyList()
-    return parseNeteaseLyricsAuto(text)
+    return parsePlaybackLyricTimeline(text)
 }
 
 private suspend fun resolveRemoteOriginal(
@@ -103,7 +103,7 @@ private suspend fun resolveStoredOriginalWithWordTiming(
     inputs: NowPlayingLyricsBackgroundInputs,
     sources: NowPlayingLyricsSources
 ): List<LyricEntry> {
-    val parsed = parseNeteaseLyricsAuto(text)
+    val parsed = parsePlaybackLyricTimeline(text)
     // 预取的网易云原文仍需确认当前选源，避免沿用此前 AMLL 的音译缓存
     val hasStoredOriginal = effectiveRawLyric(inputs, ManagedLyricVariant.ORIGINAL) != null
     if (!inputs.preferWordTimedLyrics || (parsed.hasWordTimedEntries() && hasStoredOriginal)) return parsed
@@ -150,7 +150,7 @@ private suspend fun resolveBackgroundTranslatedUnchecked(
 ): List<LyricEntry> {
     inputs.song.confirmedLyricFor(ManagedLyricVariant.TRANSLATED)?.let { return parseAvailableLyric(it) }
     val localText = localTranslatedLyric(inputs)
-    if (localText != null) return parseNeteaseLyricsAuto(localText)
+    if (localText != null) return parsePlaybackLyricTimeline(localText)
     raw.translated?.let { return resolveRawTranslation(it, inputs.song, sources) }
     return readOnlineTranslationUnlessLocal(inputs, sources)
 }
@@ -178,7 +178,7 @@ private suspend fun resolveRawTranslation(
     if (shouldBypassCollapsedStoredLyric(text)) {
         return song?.let { sources.onlineTranslated(it) }.orEmpty()
     }
-    return parseNeteaseLyricsAuto(text)
+    return parsePlaybackLyricTimeline(text)
 }
 
 internal suspend fun resolveBackgroundPhonetic(
@@ -201,10 +201,10 @@ private suspend fun resolveBackgroundPhoneticUnchecked(
     val song = inputs.song
     song.confirmedLyricFor(ManagedLyricVariant.ROMANIZED)?.let { return parseAvailableLyric(it) }
     val text = effectiveRawLyric(inputs, ManagedLyricVariant.ROMANIZED)
-    if (text != null) return parseNeteaseLyricsAuto(text)
+    if (text != null) return parsePlaybackLyricTimeline(text)
     val embedded = parseEmbeddedPhoneticLyrics(effectiveRawLyric(inputs, ManagedLyricVariant.ORIGINAL).orEmpty())
     if (embedded.isNotEmpty()) return embedded
-    if (netease.romanized.isNotBlank()) return parseNeteaseLyricsAuto(netease.romanized)
+    if (netease.romanized.isNotBlank()) return parsePlaybackLyricTimeline(netease.romanized)
     return readOnlinePhoneticUnlessLocal(song, sources)
 }
 

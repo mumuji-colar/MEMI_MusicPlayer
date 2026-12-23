@@ -182,8 +182,9 @@ internal fun NowPlayingVinylDisc(
  */
 @Composable
 internal fun ColumnScope.NowPlayingTabletCoverflow() {
-    val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
-    val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val sharedPlayback = LocalNowPlayingSharedPlayback.current
+    val queue by (sharedPlayback?.queue ?: PlayerManager.currentQueueFlow.collectAsStateWithLifecycle())
+    val currentSong by (sharedPlayback?.currentSong ?: PlayerManager.currentSongFlow.collectAsStateWithLifecycle())
     // songs 直接用队列 flow，不要经过 currentQueueDisplaySnapshot：
     // display snapshot 的 items 就是队列的恒等映射，但它把 queueDisplayRevision 当
     // 重算依据，而这个 revision 在每次切歌时都被 bump（播放器用它通知队列面板刷新），

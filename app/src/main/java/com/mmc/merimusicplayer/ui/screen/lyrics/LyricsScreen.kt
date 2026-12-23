@@ -205,6 +205,7 @@ import com.mmc.merimusicplayer.ui.screen.playback.nextFavoriteStateAfterTap
 import com.mmc.merimusicplayer.ui.screen.playback.resolveLyricPreviewTimeMs
 import com.mmc.merimusicplayer.ui.screen.playback.shouldReleaseLyricSeekPreview
 import com.mmc.merimusicplayer.ui.screen.nowplaying.resolvePlaybackActionToolbarLayout
+import com.mmc.merimusicplayer.ui.screen.nowplaying.LocalNowPlayingSharedPlayback
 import com.mmc.merimusicplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarDescription
 import com.mmc.merimusicplayer.ui.screen.nowplaying.cover.nowPlayingLyricsToolbarIcon
 import com.mmc.merimusicplayer.ui.screen.nowplaying.cover.NowPlayingLyricsCoverFlight
@@ -274,37 +275,53 @@ fun LyricsScreen(
     val translationFontScale = lyricFontScales.lyricsPageTranslation
     val latestOnNavigateBack by rememberUpdatedState(onNavigateBack)
 
-    val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val sharedPlayback = LocalNowPlayingSharedPlayback.current
+    val currentSong by (sharedPlayback?.currentSong ?: PlayerManager.currentSongFlow.collectAsStateWithLifecycle())
     val settingsRepo = remember { AppContainer.settingsRepo }
-    val nowPlayingSongTitleMarqueeEnabled by settingsRepo
-        .nowPlayingSongTitleMarqueeEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = true)
+    val nowPlayingSongTitleMarqueeEnabled by (
+        sharedPlayback?.marqueeEnabled
+            ?: settingsRepo.nowPlayingSongTitleMarqueeEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
+        )
     // 歌词行对齐：默认 Follow，行为与改动前一致
     val lyricLineAlignment by settingsRepo
         .lyricLineAlignmentFlow
         .collectAsStateWithLifecycle(initialValue = LyricLineAlignmentPreferencePolicy.fromStorage(null))
-    val playbackControlLayoutPreferences by settingsRepo
-        .playbackControlLayoutPreferencesFlow
-        .collectAsStateWithLifecycle(initialValue = settingsRepo.defaultPlaybackControlLayoutPreferences)
-    val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
-    val queueDisplayRevision by PlayerManager.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
+    val playbackControlLayoutPreferences by (
+        sharedPlayback?.controlLayout
+            ?: settingsRepo.playbackControlLayoutPreferencesFlow
+                .collectAsStateWithLifecycle(initialValue = settingsRepo.defaultPlaybackControlLayoutPreferences)
+        )
+    val queue by (sharedPlayback?.queue ?: PlayerManager.currentQueueFlow.collectAsStateWithLifecycle())
+    val queueDisplayRevision by (
+        sharedPlayback?.queueDisplayRevision
+            ?: PlayerManager.currentQueueDisplayRevisionFlow.collectAsStateWithLifecycle()
+        )
     val queueDisplayState = remember(queue, currentSong, queueDisplayRevision) {
         PlayerManager.currentQueueDisplaySnapshot()
     }
     val displayedQueueItems = queueDisplayState.items
     val currentIndexInDisplay = queueDisplayState.currentDisplayIndex
-    val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
-    val isPlaybackControlPlaying by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
-    val isAudioRouteMuted by PlayerManager.audioRouteMuteSuppressedFlow.collectAsStateWithLifecycle()
+    val isPlaying by (sharedPlayback?.isPlaying ?: PlayerManager.isPlayingFlow.collectAsStateWithLifecycle())
+    val isPlaybackControlPlaying by (
+        sharedPlayback?.controlPlaying ?: PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
+        )
+    val isAudioRouteMuted by (
+        sharedPlayback?.routeMuted ?: PlayerManager.audioRouteMuteSuppressedFlow.collectAsStateWithLifecycle()
+        )
     val lanControls = com.mmc.merimusicplayer.ui.component.playback.lan.rememberLanPlaybackControls()
-    val usbPlaybackPreparing by PlayerManager.usbExclusivePlaybackPreparingFlow.collectAsStateWithLifecycle()
+    val usbPlaybackPreparing by (
+        sharedPlayback?.usbPreparing
+            ?: PlayerManager.usbExclusivePlaybackPreparingFlow.collectAsStateWithLifecycle()
+        )
     val isPlaybackWaiting = resolvePlaybackWaiting(
         playbackRequested = isPlaybackControlPlaying,
         isPlaying = isPlaying,
         usbPlaybackPreparing = usbPlaybackPreparing,
         lanPreparing = lanControls.preparing
     )
-    val lyricsPlaybackSoundState by PlayerManager.playbackSoundStateFlow.collectAsStateWithLifecycle()
+    val lyricsPlaybackSoundState by (
+        sharedPlayback?.playbackSound ?: PlayerManager.playbackSoundStateFlow.collectAsStateWithLifecycle()
+        )
     val plainLyrics = remember(lyrics) { lyrics.flattenWordTimedEntries() }
     val plainTranslatedLyrics = remember(translatedLyrics) {
         translatedLyrics.orEmpty().flattenWordTimedEntries()
@@ -730,7 +747,10 @@ fun LyricsScreen(
                 )
             }
             if (showMoreOptions && currentSong != null) {
-                val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
+                val queue by (
+                    LocalNowPlayingSharedPlayback.current?.queue
+                        ?: PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
+                    )
                 val displayedQueue = remember(queue) { queue }
                 val nowPlayingViewModel: NowPlayingViewModel = viewModel()
                 MoreOptionsSheet(

@@ -12,6 +12,7 @@ import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsBackg
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.NowPlayingNeteaseFallback
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.buildBackgroundLyricsState
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.buildBackgroundRawLyrics
+import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.buildNowPlayingFastLyricsState
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.effectiveRawLyric
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.hasDisplayableContent
 import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.resolveBackgroundOriginal
@@ -23,6 +24,7 @@ import com.mmc.merimusicplayer.ui.screen.nowplaying.lyrics.shouldReadNeteaseRoma
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -292,6 +294,24 @@ class NowPlayingLyricsResolutionTest {
         assertEquals(listOf("shared 翻译"), resolveBackgroundTranslated(input, NowPlayingBackgroundRawLyrics(null, null, null), sources).map { it.text })
         assertEquals(listOf("shared romaji"), resolveBackgroundPhonetic(input, NowPlayingNeteaseFallback("", ""), sources).map { it.text })
         assertTrue(seen.containsAll(listOf("original", "translated", "romanized")))
+    }
+
+    @Test
+    fun `an unchanged raw timeline is reused across fast and background stages and an edit invalidates it`() = runTest {
+        val raw = "[1000,500](1000,200,0)日(1200,300,0)月\n[1500,300](1500,300,0)星"
+        val fast = buildNowPlayingFastLyricsState(raw, null, null)
+        suspend fun background(text: String): List<LyricEntry> {
+            val source = inputs(localSong, LocalLyricsScanMetadata(text, null, null))
+            return resolveBackgroundOriginal(
+                source, buildBackgroundRawLyrics(source, NowPlayingNeteaseFallback("", "")),
+                FakeNowPlayingLyricsSources()
+            )
+        }
+        assertSame(fast.lyrics, background(raw.toCharArray().concatToString()))
+        val edited = background(raw.replace("日", "山").replace("1200", "1250"))
+        assertEquals("山月", edited.first().text)
+        assertEquals(1_250L, edited.first().words!!.last().startTimeMs)
+        assertEquals("日月", fast.lyrics.first().text)
     }
 
     private fun inputs(

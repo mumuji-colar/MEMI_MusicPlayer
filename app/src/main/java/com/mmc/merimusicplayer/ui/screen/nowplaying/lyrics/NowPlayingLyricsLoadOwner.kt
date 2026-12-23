@@ -31,6 +31,7 @@ import com.mmc.merimusicplayer.data.model.server.isServerSong
 import com.mmc.merimusicplayer.platform.subsonic.api.subsonicErrorMessageRes
 import com.mmc.merimusicplayer.data.model.music.MusicPlatform
 import com.mmc.merimusicplayer.data.model.settings.lyrics.LyricSourcePreference
+import com.mmc.merimusicplayer.lyrics.parser.flattenWordTimedEntries
 
 internal data class NowPlayingLyricsLoadRequest(
     val context: Context,
@@ -371,5 +372,8 @@ private fun LanSharedPresentation.toLoadedLyricsState(): LoadedLyricsState {
     val original = lines(lyrics)
     val translated = lines(translations)
     val phonetic = lines(romanized)
-    return LoadedLyricsState(null, null, null, original, translated, phonetic, original, translated, phonetic)
+    return LoadedLyricsState(
+        null, null, null, original, translated, phonetic,
+        original.flattenWordTimedEntries(), translated.flattenWordTimedEntries(), phonetic
+    )
 }

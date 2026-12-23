@@ -13,7 +13,7 @@ import com.mmc.merimusicplayer.data.model.lyrics.LyricEntry
 import com.mmc.merimusicplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import com.mmc.merimusicplayer.ui.component.lyrics.AdvancedLyricsPreparationCache
 import com.mmc.merimusicplayer.lyrics.parser.flattenWordTimedEntries
-import com.mmc.merimusicplayer.lyrics.parser.parseNeteaseLyricsAuto
+import com.mmc.merimusicplayer.lyrics.parser.parsePlaybackLyricTimeline
 
 internal fun resolvePreferredNeteaseLyricSongId(song: SongItem?): Long? {
     return song?.let(::resolveKnownNeteaseLyricSongId)
@@ -156,7 +156,7 @@ internal fun buildNowPlayingFastLyricsState(
 
 private fun parseFastLyric(raw: String?, bypass: Boolean): List<LyricEntry> {
     if (raw.isNullOrBlank() || bypass) return emptyList()
-    return parseNeteaseLyricsAuto(raw)
+    return parsePlaybackLyricTimeline(raw)
 }
 
 internal fun buildPreferredLyricSourceState(

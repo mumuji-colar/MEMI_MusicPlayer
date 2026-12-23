@@ -27,6 +27,7 @@ import com.mocharealm.accompanist.lyrics.core.model.ISyncedLine
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
 import com.mocharealm.accompanist.lyrics.core.model.synced.SyncedLine
 import com.mocharealm.accompanist.lyrics.core.parser.AutoParser
+import java.util.regex.Pattern
 
 private val NeteaseYrcLineRegex = Regex("""\[\d{1,19},\s*\d{1,19}]\(\d{1,19},""")
 private val TtmlTagRegex = Regex("""<\s*tt(?:\s|>)""", RegexOption.IGNORE_CASE)
@@ -177,46 +178,40 @@ fun findCurrentLineIndex(lines: List<LyricEntry>, currentTimeMs: Long): Int {
     return result
 }
 
+private val YrcHeaderPattern = Pattern.compile("""\[(\d{1,19}),\s*(\d{1,19})]""")
+private val YrcWordPattern = Pattern.compile("""\((\d{1,19}),\s*(\d{1,19}),\s*[-\d]{1,20}\)""")
+
 fun parseNeteaseYrc(yrc: String): List<LyricEntry> {
-//    NPLogger.d("parseYrc-N", yrc)
     val out = mutableListOf<LyricEntry>()
-    val headerRegex = Regex("""\[(\d{1,19}),\s*(\d{1,19})]""")
-    val segRegex = Regex("""\((\d{1,19}),\s*(\d{1,19}),\s*[-\d]{1,20}\)([^()\n\r]*)""")
-
-    yrc.lineSequence().forEach { raw ->
+    val header = YrcHeaderPattern.matcher("")
+    val marker = YrcWordPattern.matcher("")
+    for (raw in yrc.lineSequence()) {
         val line = raw.trim()
-        if (line.isEmpty()) return@forEach
-        if (!line.startsWith("[")) return@forEach
-
-        val header = headerRegex.find(line) ?: return@forEach
-        val start = header.groupValues[1].toLongOrNull() ?: return@forEach
-        val dur = header.groupValues[2].toLongOrNull() ?: return@forEach
-        val end = start.saturatingAdd(dur)
-
-        val segs = segRegex.findAll(line).toList()
-        if (segs.isEmpty()) {
-            val text = line.substringAfter("]").trim()
-            out.add(LyricEntry(text = text, startTimeMs = start, endTimeMs = end, words = null))
-        } else {
-            val words = mutableListOf<WordTiming>()
-            val sb = StringBuilder()
-            for (m in segs) {
-                val ws = m.groupValues[1].toLongOrNull() ?: continue
-                val wd = m.groupValues[2].toLongOrNull() ?: continue
-                val we = ws.saturatingAdd(wd)
-                val t = m.groupValues[3]
-                sb.append(t)
-                words.add(WordTiming(ws, we, charCount = t.length))
-            }
-            out.add(
-                LyricEntry(
-                    text = sb.toString(),
-                    startTimeMs = start,
-                    endTimeMs = end,
-                    words = words
-                )
-            )
+        if (!line.startsWith("[") || !header.reset(line).find()) continue
+        val start = header.group(1)?.toLongOrNull() ?: continue
+        val duration = header.group(2)?.toLongOrNull() ?: continue
+        val end = start.saturatingAdd(duration)
+        if (!marker.reset(line).find(header.end())) {
+            out.add(LyricEntry(line.substring(header.end()).trim(), start, end))
+            continue
         }
+
+        // 下一枚时间标记才是正文边界，普通括号保留在歌词里，不用存下整行的匹配结果
+        val words = mutableListOf<WordTiming>()
+        val text = StringBuilder()
+        var hasNext: Boolean
+        do {
+            val wordStart = marker.group(1)?.toLongOrNull()
+            val wordDuration = marker.group(2)?.toLongOrNull()
+            val from = marker.end()
+            hasNext = marker.find()
+            if (wordStart != null && wordDuration != null) {
+                val to = if (hasNext) marker.start() else line.length
+                text.append(line, from, to)
+                words.add(WordTiming(wordStart, wordStart.saturatingAdd(wordDuration), charCount = to - from))
+            }
+        } while (hasNext)
+        out.add(LyricEntry(text.toString(), start, end, words))
     }
     return out.sortedBy { it.startTimeMs }.withoutLyricCredits()
 }

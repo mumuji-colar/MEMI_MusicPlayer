@@ -54,9 +54,18 @@
   - 应用 V5 archive（baseline+patch、共享歌词池、legacy 账本压缩与容量上限、V4→V5 迁移确认、GitHub/WebDAV 接缝、大备份流式恢复与共享文本池）等 100+ 文件；手工合并 `SyncArchiveRepository`、`SyncProtocolUpgradeRepository`、`GitHubSyncBackend`、`WebDavSyncBackend`、`WebDavApiClient`、`BackupManager`/`BackupJsonReader`、`LocalPlaylistRoomStore` 等冲突文件。
   - 保留 MEMI 既有的远端文件名前缀 `memiplayer-sync-*`（与本地已有远端归档兼容）；桌面互操作测试 fixture 在测试内映射前缀。
   - 未移植与 #1041 无关的上游新功能（如 dislike 同步、`hourlyTotals` 统计、上传快照日志、playlist checkpoint 等）。
-  - 测试环境说明：Windows 上 sync 测试仍有 `PlaybackDatasetLease` 强制文件锁（44 条左右）、目录 fsync/rename/DataStore rename 等平台性失败；在 Android/Linux 环境应作为 CI 验证目标。
+    - 测试环境说明：Windows 上 sync 测试仍有 `PlaybackDatasetLease` 强制文件锁（44 条左右）、目录 fsync/rename/DataStore rename 等平台性失败；在 Android/Linux 环境应作为 CI 验证目标。
 
-## 同步方法
+  - **#1068（切歌/返回过渡性能优化，第一批+第二批）**：2026-12-24 按本地结构适配，未整体套用（上游补丁 92 个文本文件中 22 个已有文件冲突、17 个缺失）。
+    - 过渡启动：`NowPlayingContainerMorph` 打开等待 2→1 帧；`HostPredictiveBackTransition` 支持 `readTargetState` 快照读取；`NowPlayingScreen` 新增 `readLyricsScreenState` 并在独立歌词页布局由 `MemiApp` 传入 `{ showNowPlayingLyrics }`，状态提交即启动转场。
+    - 主题/高亮色：`MemiTheme` 从每色 `animateColorAsState` 改为单 `AnimationState` + 整 `ColorScheme` lerp（保留 420ms 与 Clean/Mochi 配色逻辑）；`NowPlayingActiveHighlightColor` 返回 `State<Color>`，在控件内延迟读取。
+    - 歌词数据：新增 `parsePlaybackLyricTimeline`（WeakReference 容量 3 缓存）并在 Fast/Background/PlayerLyricsProvider 接入；YRC 改预编译 `Pattern` 流式解析（同时保留括号与空音节）；`BilingualLyricDisplay` 改码点扫描；`LyricTimelinePolicy`/`LyricTranslationMatcher`、`NowPlayingLyricsLoadOwner`、`AdvancedLyricsView` 初始行对齐与音译按需解析等随补丁同步。
+    - 封面飞行层：`NowPlayingLyricsCoverFlightLayer` 按目标大封面测量一次、每帧仅 `placeWithLayer` 缩放/平移，圆角裁切按实际像素路径；缺图占位符底色随飞行缩放、音符保持端点尺寸。
+    - 共享播放状态：新增 `NowPlayingSharedPlayback`/`LocalNowPlayingSharedPlayback`，`NowPlayingScreen` 外层统一收集 currentSong/isPlaying/controlPlaying/routeMuted/usbPreparing/playbackSound/queue/queueDisplayRevision/marquee/controlLayout，`LyricsScreen`、`NowPlayingPortraitSplit`、`NowPlayingSecondaryActions` 复用并保留无 provider 回退。
+    - 未做（留待第三批）：`WindowRefreshRateController` 与 `MainActivity` 刷新率整合、`PlaybackLyricOverrideProjection` 的后台投影/版本校验（本地调用点不在每次切歌热路径）、整体 NowPlaying/MemiApp 重排。
+    - 说明：本机无 ADB 设备，未实机测帧时间；仅仪器测试的 `NowPlayingActiveHighlightColorTest` 已适配 State 返回值，`compileDebugAndroidTestKotlin` 仍受本地基线中与本 PR 无关的旧测试引用错误影响（`PreviewThemePromptRepository`、`documentChildrenCache` 等）。
+  
+  ## 同步方法
 
 1. 确认目标上游提交（建议选 release 或 `upstream/master` 的快照），记录到本文件。
 2. 先同步低耦合的模块文件：按路径映射复制后统一替换包名 `moe.ouom.neriplayer` → `com.mmc.merimusicplayer`。

@@ -1898,6 +1898,7 @@ private fun MemiAppContent(
                             onPhoneLandscapeBack = onPhoneLandscapeBack,
                             onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
                             showLyricsScreen = showNowPlayingLyrics,
+                            readLyricsScreenState = { showNowPlayingLyrics },
                             onShowLyricsScreenChange = { showNowPlayingLyrics = it },
                             onEnterAlbum = { album ->
                                 val shouldRestoreLyrics = showNowPlayingLyrics

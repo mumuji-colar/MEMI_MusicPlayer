@@ -69,7 +69,7 @@ import com.mmc.merimusicplayer.platform.youtube.api.transport.extractYouTubeMusi
 import com.mmc.merimusicplayer.platform.youtube.media.isYouTubeMusicSong
 import com.mmc.merimusicplayer.data.model.lyrics.LyricEntry
 import com.mmc.merimusicplayer.lyrics.parser.hasWordTimedEntries
-import com.mmc.merimusicplayer.lyrics.parser.parseNeteaseLyricsAuto
+import com.mmc.merimusicplayer.lyrics.parser.parsePlaybackLyricTimeline
 import com.mmc.merimusicplayer.lyrics.parser.alignSubtitleLyrics
 import com.mmc.merimusicplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import com.mmc.merimusicplayer.lyrics.parser.resolveStoredLyricText
@@ -327,7 +327,7 @@ object PlayerLyricsProvider {
     private val lyricsCacheStateLock = ReentrantReadWriteLock()
 
     private fun parseBestLyricEntries(rawLyric: String): List<LyricEntry> {
-        return parseNeteaseLyricsAuto(rawLyric)
+        return parsePlaybackLyricTimeline(rawLyric)
     }
 
     internal fun clearAmllLyricsCache() {
